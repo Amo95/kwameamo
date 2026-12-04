@@ -41,7 +41,7 @@ export default async function GuestbookPage() {
         </div>
 
         {/* The wall: messages wrap like words on a line, each in its own hand; my note stays first. */}
-        <div className="flex flex-wrap items-center justify-center gap-x-[18px] gap-y-2.5 rounded-3xl bg-[var(--wall)] px-3.5 py-6 sm:gap-x-[30px] sm:gap-y-3.5 sm:px-6 sm:py-9">
+        <div className="flex flex-wrap items-center justify-center gap-x-[18px] gap-y-4 rounded-3xl bg-[var(--wall)] px-3.5 py-6 sm:gap-x-[30px] sm:gap-y-3.5 sm:px-6 sm:py-9">
           <WallWriting
             pinned
             colour="yellow"

@@ -5,16 +5,17 @@ export const NOTE_COLOURS = ["yellow", "pink", "blue", "green", "purple"] as con
 
 export type Hand = "marker" | "caveat" | "gloria" | "apple" | "salt";
 export type Deco = "none" | "box" | "circle" | "underline" | "wavy";
-export type Corner = "tl" | "tr" | "bl" | "br";
+// Never bottom left: that is where the signature sits.
+export type Corner = "tl" | "tr" | "br";
 export type WallStyle = { hand: Hand; size: number; rotate: number; nudge: number; deco: Deco; corner: Corner };
 
 const HANDS: Hand[] = ["marker", "caveat", "gloria", "apple", "salt"];
 const DECOS: Deco[] = ["box", "circle", "underline", "wavy"];
-const CORNERS: Corner[] = ["tl", "tr", "bl", "br"];
+const CORNERS: Corner[] = ["tl", "tr", "br"];
 // Wide hands are written smaller so every message takes about the same room.
 const SCALE: Record<Hand, number> = { marker: 0.85, caveat: 1, gloria: 0.75, apple: 0.6, salt: 0.6 };
 
-export const PINNED_STYLE: WallStyle = { hand: "marker", size: 34, rotate: -2, nudge: 0, deco: "box", corner: "tr" };
+export const PINNED_STYLE: WallStyle = { hand: "marker", size: 26, rotate: -2, nudge: 0, deco: "box", corner: "tr" };
 
 // A string hash, then a mix of its bits, so each field of the style varies on its own.
 function hash(text: string, salt: number): number {

@@ -11,11 +11,11 @@ const DECO: Record<Deco, string> = {
   wavy: "underline decoration-wavy decoration-2 underline-offset-[7px]",
 };
 
-const CORNER: Record<Corner, string> = {
-  tl: "-left-5 -top-4 -rotate-[8deg]",
-  tr: "-right-5 -top-4 rotate-[8deg]",
-  bl: "-left-5 -bottom-3 rotate-[8deg]",
-  br: "-right-5 -bottom-3 -rotate-[8deg]",
+// Stickers stack down one side, overlapping only the edge of the writing; the side gets room so they stay on the wall.
+const CORNER: Record<Corner, { stack: string; room: string }> = {
+  tl: { stack: "right-[calc(100%-2.25rem)] -top-3 flex-col items-end -rotate-[8deg] [&>button]:flex-row-reverse", room: "pl-9" },
+  tr: { stack: "left-[calc(100%-2.25rem)] -top-3 flex-col items-start rotate-[8deg]", room: "pr-9" },
+  br: { stack: "left-[calc(100%-2.25rem)] bottom-0 flex-col-reverse items-start -rotate-[8deg]", room: "pr-9" },
 };
 
 /**
@@ -45,7 +45,9 @@ export default function WallWriting({
     // With stickers it takes focus, so a tap or Tab shows the reactions not yet used.
     <article
       tabIndex={stickers ? 0 : undefined}
-      className="group/wall relative flex max-w-[min(290px,100%)] flex-col items-start rounded-lg outline-offset-4 focus-visible:outline-2"
+      className={`group/wall relative flex flex-col items-start rounded-lg outline-offset-4 focus-visible:outline-2 ${
+        pinned ? "max-w-[min(400px,100%)]" : "max-w-[min(290px,100%)]"
+      } ${stickers ? CORNER[style.corner].room : ""}`}
       style={{ color: inkFor(colour), rotate: `${style.rotate}deg`, translate: `0 ${style.nudge}px` }}
       title={date}
     >
@@ -61,7 +63,7 @@ export default function WallWriting({
         ~ {name}
         {pinned && ", pinned"}
       </p>
-      {stickers && <div className={`absolute flex items-center gap-1.5 ${CORNER[style.corner]}`}>{stickers}</div>}
+      {stickers && <div className={`absolute flex gap-1 ${CORNER[style.corner].stack}`}>{stickers}</div>}
     </article>
   );
 }

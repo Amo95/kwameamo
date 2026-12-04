@@ -11,7 +11,7 @@ test("wallStyle: every value in range", () => {
     const s = wallStyle(`n${i}`, "x".repeat(1 + (i % 100)));
     assert.ok(["marker", "caveat", "gloria", "apple", "salt"].includes(s.hand));
     assert.ok(["none", "box", "circle", "underline", "wavy"].includes(s.deco));
-    assert.ok(["tl", "tr", "bl", "br"].includes(s.corner));
+    assert.ok(["tl", "tr", "br"].includes(s.corner));
     assert.ok(s.rotate >= -5 && s.rotate <= 5);
     assert.ok(s.nudge >= -8 && s.nudge <= 8);
     assert.ok(s.size >= 14 && s.size <= 38);
@@ -22,6 +22,11 @@ test("wallStyle: about a third get a decoration", () => {
   const n = 1000;
   const decorated = Array.from({ length: n }, (_, i) => wallStyle(`v${i}`, "hi")).filter((s) => s.deco !== "none").length;
   assert.ok(decorated > n * 0.2 && decorated < n * 0.45, `${decorated} of ${n}`);
+});
+
+test("wallStyle: stickers never go bottom left, where the signature is", () => {
+  const corners = new Set(Array.from({ length: 300 }, (_, i) => wallStyle(`c${i}`, "hello").corner));
+  assert.deepEqual([...corners].sort(), ["br", "tl", "tr"]);
 });
 
 test("wallStyle: uses every hand", () => {
