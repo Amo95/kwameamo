@@ -33,24 +33,40 @@ export async function signOut(): Promise<void> {
   redirect(PAGE);
 }
 
-/** Hides a note from the Wall, or brings it back. Nothing is ever deleted. */
-export async function setHidden(noteId: string, hidden: boolean): Promise<{ error?: string; success?: true }> {
+// What each kind of thing on the Wall is called, where it is stored, and the migration that makes it hideable.
+const KINDS = {
+  note: { table: "guestbook", name: "note", migration: "supabase/2026-12-04-wall-owner.sql" },
+  paint: { table: "wall_paint", name: "paint", migration: "supabase/2026-12-04-wall-paint.sql" },
+} as const;
+
+/** Hides a note or a piece of paint from the Wall, or brings it back. Nothing is ever deleted. */
+async function setRowHidden(kind: keyof typeof KINDS, id: unknown, hidden: unknown): Promise<{ error?: string; success?: true }> {
+  const { table, name, migration } = KINDS[kind];
   if (!(await isOwner())) return { error: "Only the owner can do that." };
-  if (typeof noteId !== "string" || !NOTE_ID.test(noteId) || typeof hidden !== "boolean") {
-    return { error: "Couldn't find that note." };
+  if (typeof id !== "string" || !NOTE_ID.test(id) || typeof hidden !== "boolean") {
+    return { error: `Couldn't find that ${name}.` };
   }
   const { error } = await supabaseAdmin
-    .from("guestbook")
+    .from(table)
     .update({ hidden_at: hidden ? new Date().toISOString() : null })
-    .eq("id", noteId);
-  if (error?.code === "42703" || error?.code === "PGRST204") {
-    return { error: "Run supabase/2026-12-04-wall-owner.sql first." };
+    .eq("id", id);
+  // A missing column (42703, PGRST204) or a missing table (42P01, PGRST205): the migration hasn't run.
+  if (error && ["42703", "PGRST204", "42P01", "PGRST205"].includes(error.code)) {
+    return { error: `Run ${migration} first.` };
   }
   if (error) {
-    console.error("Error hiding note:", error);
-    return { error: "Couldn't change that note." };
+    console.error(`Error hiding ${name}:`, error);
+    return { error: `Couldn't change that ${name}.` };
   }
   revalidatePath("/guestbook");
   revalidatePath(PAGE);
   return { success: true };
+}
+
+export async function setHidden(noteId: string, hidden: boolean) {
+  return setRowHidden("note", noteId, hidden);
+}
+
+export async function setPaintHidden(pieceId: string, hidden: boolean) {
+  return setRowHidden("paint", pieceId, hidden);
 }
