@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardFor, boardLinks, onBoard } from "./boards.ts";
+import { boardFor, boardLinks, emptyWallText, onBoard } from "./boards.ts";
 
 test("boardFor: boards fill 30 at a time, oldest first", () => {
   assert.deepEqual(boardFor(0, undefined), { board: 1, boards: 1, offset: 0 });
@@ -32,6 +32,13 @@ test("onBoard: hidden notes drop out but never change the board's rows", () => {
   const rows = [{ id: "a", hidden_at: null }, { id: "b", hidden_at: "2026-12-04T10:00:00Z" }, { id: "c" }];
   assert.deepEqual(onBoard(rows, false).map((r) => r.id), ["a", "c"]);
   assert.deepEqual(onBoard(rows, true).map((r) => r.id), ["a", "b", "c"]);
+});
+
+test("emptyWallText: 'be the first' only when the whole Wall is empty", () => {
+  assert.equal(emptyWallText(0, 0), "No notes from visitors yet. Be the first to leave one.");
+  // 31 notes, the 31st hidden: the newest board is empty but the Wall is not.
+  assert.equal(emptyWallText(0, 30), "Nothing showing on this board. Older notes are on the boards before it.");
+  assert.equal(emptyWallText(5, 30), null);
 });
 
 test("boardFor: hidden notes still count, so boards never shift", () => {

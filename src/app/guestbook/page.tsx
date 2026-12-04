@@ -3,6 +3,7 @@ import StickyNote from "@/components/StickyNote";
 import WallWriting from "@/components/WallWriting";
 import AddNoteButton from "@/components/AddNoteButton";
 import BoardIndex from "@/components/BoardIndex";
+import { emptyWallText } from "@/lib/boards";
 import { getNotes } from "./actions";
 
 export const metadata: Metadata = {
@@ -13,7 +14,8 @@ export const metadata: Metadata = {
 export default async function GuestbookPage({ searchParams }: { searchParams: Promise<{ board?: string | string[] }> }) {
   // `shown` counts the notes visitors see; the owner's hidden notes still hold their place on the boards.
   const { notes, board, boards, shown: total } = await getNotes((await searchParams).board);
-  const reactions = notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
+  const empty = emptyWallText(notes.length, total);
+  const reactions =notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
 
   return (
     <>
@@ -66,9 +68,7 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
           </div>
           <BoardIndex board={board} boards={boards} />
         </div>
-        {notes.length === 0 && (
-          <p className="text-center text-[14px] text-muted sm:text-[15px]">No notes from visitors yet. Be the first to leave one.</p>
-        )}
+        {empty && <p className="text-center text-[14px] text-muted sm:text-[15px]">{empty}</p>}
       </section>
 
       {/* Outside the animated section, so its fixed position is relative to the viewport */}

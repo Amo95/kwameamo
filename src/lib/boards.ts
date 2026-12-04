@@ -17,6 +17,13 @@ export function onBoard<T extends { hidden_at?: string | null }>(rows: T[], incl
   return includeHidden ? rows : rows.filter((r) => !r.hidden_at);
 }
 
+/** What an empty board says: "be the first" only when nothing on the whole Wall shows, null when the board has notes.
+ * A board can be empty while the Wall is not, when the owner hid every note on it. */
+export function emptyWallText(onThisBoard: number, shown: number): string | null {
+  if (shown === 0) return "No notes from visitors yet. Be the first to leave one.";
+  return onThisBoard === 0 ? "Nothing showing on this board. Older notes are on the boards before it." : null;
+}
+
 /** The board numbers for the index: all of them up to 7, past that the first, the last and the current one's
  * neighbours, with a "gap" wherever numbers are skipped. Empty when there is only one board. */
 export function boardLinks(board: number, boards: number): (number | "gap")[] {
