@@ -42,8 +42,10 @@ export default function WallWriting({
   const wide = style.hand === "apple" || style.hand === "salt";
 
   return (
+    // With stickers it takes focus, so a tap or Tab shows the reactions not yet used.
     <article
-      className="relative flex max-w-[min(290px,100%)] flex-col items-start"
+      tabIndex={stickers ? 0 : undefined}
+      className="group/wall relative flex max-w-[min(290px,100%)] flex-col items-start rounded-lg outline-offset-4 focus-visible:outline-2"
       style={{ color: inkFor(colour), rotate: `${style.rotate}deg`, translate: `0 ${style.nudge}px` }}
       title={date}
     >
@@ -59,7 +61,7 @@ export default function WallWriting({
         ~ {name}
         {pinned && ", pinned"}
       </p>
-      {stickers && <div className={`absolute flex items-center gap-0.5 ${CORNER[style.corner]}`}>{stickers}</div>}
+      {stickers && <div className={`absolute flex items-center gap-1.5 ${CORNER[style.corner]}`}>{stickers}</div>}
     </article>
   );
 }
