@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LOAD_PIECES, SPRAY_RADIUS, checkPiece, sprayDots, withinBudget } from "./paint.ts";
+
+const ID = "3f1c2b9a-8d7e-4c6b-9a5f-1e2d3c4b5a69";
+const ok = { id: ID, board: 1, strokes: [{ tool: "spray", ink: "pink", points: [10, 20, 30, 40] }] };
+
+test("checkPiece: a good piece passes", () => {
+  assert.deepEqual(checkPiece(ok, 1), { piece: ok });
+});
+
+test("checkPiece: refuses anything malformed or out of range", () => {
+  const bad = [
+    null, "x", { ...ok, id: "nope" }, { ...ok, board: 0 }, { ...ok, board: 2 }, { ...ok, board: "1" },
+    { ...ok, strokes: "x" }, { ...ok, strokes: [] },
+    { ...ok, strokes: [{ ...ok.strokes[0], tool: "brush" }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], ink: "orange" }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [1, 2, 3] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [1.5, 2] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [-1, 2] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [1001, 2] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [1, 626] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [NaN, 2] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [] }] },
+    { ...ok, strokes: Array.from({ length: 81 }, () => ok.strokes[0]) },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: Array(8002).fill(1) }] },
+  ];
+  for (const input of bad) assert.ok("error" in checkPiece(input, 1), JSON.stringify(input)?.slice(0, 80));
+});
+
+test("checkPiece: keeps only the known fields", () => {
+  const r = checkPiece({ ...ok, extra: 1, strokes: [{ ...ok.strokes[0], extra: 2 }] }, 1);
+  assert.deepEqual(r, { piece: ok });
+});
+
+test("sprayDots: the same piece, stroke and point always give the same dots", () => {
+  assert.deepEqual(sprayDots(ID, 0, 5, 100, 100), sprayDots(ID, 0, 5, 100, 100));
+  assert.notDeepEqual(sprayDots(ID, 0, 5, 100, 100), sprayDots(ID, 0, 6, 100, 100));
+});
+
+test("sprayDots: about ten dots, all within the spray radius", () => {
+  const dots = sprayDots(ID, 1, 2, 500, 300);
+  assert.equal(dots.length, 10);
+  for (const [x, y] of dots) assert.ok(Math.hypot(x - 500, y - 300) <= SPRAY_RADIUS);
+});
+
+test("withinBudget: newest pieces until the point budget, drawn oldest first", () => {
+  const piece = (id: string, n: number) => ({ id, strokes: [{ tool: "pen" as const, ink: "blue", points: Array(n * 2).fill(1) }] });
+  const kept = withinBudget([piece("new", 30000), piece("mid", 10000), piece("old", 5000)]);
+  assert.deepEqual(kept.map((p) => p.id), ["mid", "new"]);
+  assert.equal(withinBudget(Array.from({ length: 150 }, (_, i) => piece(`p${i}`, 1))).length, LOAD_PIECES);
+});
