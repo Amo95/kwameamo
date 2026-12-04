@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { addNote } from "@/app/guestbook/actions";
 import WallWriting from "@/components/WallWriting";
 import { NOTE_COLOURS, inkFor } from "@/lib/wall-style";
@@ -30,6 +31,7 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -45,7 +47,11 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
     startTransition(async () => {
       const result = await addNote(formData);
       if (result?.error) setError(result.error);
-      else onClose();
+      else {
+        // New notes land on the newest board, so leave an older one to see it.
+        if (new URLSearchParams(window.location.search).has("board")) router.push("/guestbook");
+        onClose();
+      }
     });
   };
 

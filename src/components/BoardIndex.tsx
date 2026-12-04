@@ -2,7 +2,7 @@ import Link from "next/link";
 import { hand } from "@/lib/fonts";
 import { boardLinks } from "@/lib/boards";
 
-const LINK = "grid min-h-11 place-items-center px-2 transition-colors hover:text-foreground";
+const LINK = "grid min-h-11 min-w-9 place-items-center px-1 transition-colors hover:text-foreground sm:px-2";
 
 /** The boards, written along the wall's bottom edge; the open one circled in chalk. Hidden with only one board. */
 export default function BoardIndex({ board, boards }: { board: number; boards: number }) {
@@ -11,10 +11,10 @@ export default function BoardIndex({ board, boards }: { board: number; boards: n
   const href = (n: number) => `/guestbook?board=${n}`;
 
   return (
-    <nav aria-label="Boards" className={`${hand.className} flex flex-wrap items-center justify-center gap-x-1 px-4 pb-5 text-[22px] text-muted`}>
+    <nav aria-label="Boards" className={`${hand.className} flex flex-wrap items-center justify-center gap-x-0.5 px-2 pb-5 sm:gap-x-1 sm:px-4 text-[22px] text-muted`}>
       {board > 1 && (
         <Link href={href(board - 1)} className={LINK}>
-          ‹ older
+          ‹<span className="max-sm:sr-only"> older</span>
         </Link>
       )}
       {links.map((n, i) =>
@@ -30,8 +30,8 @@ export default function BoardIndex({ board, boards }: { board: number; boards: n
             aria-label={`Board ${n}`}
             className={
               n === board
-                ? "grid min-h-11 min-w-11 place-items-center font-semibold text-foreground"
-                : `${LINK} min-w-11`
+                ? "grid min-h-11 min-w-9 sm:min-w-11 place-items-center font-semibold text-foreground"
+                : `${LINK} sm:min-w-11`
             }
           >
             {n === board ? (
@@ -44,7 +44,7 @@ export default function BoardIndex({ board, boards }: { board: number; boards: n
       )}
       {board < boards && (
         <Link href={href(board + 1)} className={LINK}>
-          newer ›
+          <span className="max-sm:sr-only">newer </span>›
         </Link>
       )}
     </nav>
