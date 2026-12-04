@@ -45,3 +45,8 @@ test("inkFor: known colours map to their ink, anything else is black", () => {
   assert.equal(inkFor("orange"), "var(--ink-yellow)");
   assert.equal(inkFor(""), "var(--ink-yellow)");
 });
+
+test("wallStyle: spaces around the name or message don't change the look, as the server trims them", () => {
+  assert.deepEqual(wallStyle(" Esi ", "Akwaaba\n"), wallStyle("Esi", "Akwaaba"));
+});
+

@@ -137,7 +137,7 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
           <div className="max-sm:order-first">
             <p className="mb-3 text-center text-[12px] text-muted">How it will look</p>
             <div className="grid min-h-[160px] place-items-center rounded-2xl bg-[var(--wall)] p-6">
-              <WallWriting colour={colour} message={message || "Your note…"} name={name || "Your name"} />
+              <WallWriting colour={colour} message={message.trim() || "Your note…"} name={name.trim() || "Your name"} />
             </div>
           </div>
         </div>

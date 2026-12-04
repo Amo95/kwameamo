@@ -15,7 +15,7 @@ const DECO: Record<Deco, string> = {
 const CORNER: Record<Corner, { stack: string; room: string }> = {
   tl: { stack: "right-[calc(100%-2.25rem)] -top-3 flex-col items-end -rotate-[8deg] [&>button]:flex-row-reverse", room: "pl-9" },
   tr: { stack: "left-[calc(100%-2.25rem)] -top-3 flex-col items-start rotate-[8deg]", room: "pr-9" },
-  br: { stack: "left-[calc(100%-2.25rem)] bottom-0 flex-col-reverse items-start -rotate-[8deg]", room: "pr-9" },
+  br: { stack: "left-[calc(100%-2.25rem)] top-3 flex-col items-start -rotate-[8deg]", room: "pr-9" },
 };
 
 /**
@@ -46,8 +46,10 @@ export default function WallWriting({
     <article
       tabIndex={stickers ? 0 : undefined}
       className={`group/wall relative flex flex-col items-start rounded-lg outline-offset-4 focus-visible:outline-2 ${
-        pinned ? "max-w-[min(400px,100%)]" : "max-w-[min(290px,100%)]"
-      } ${stickers ? CORNER[style.corner].room : ""}`}
+        // Every visitor note, the Add note preview included, keeps room for its sticker column, so it wraps the same
+        // way everywhere and the column never hangs over the next row.
+        pinned ? "max-w-[min(400px,100%)]" : `max-w-[min(290px,100%)] min-h-[5.75rem] ${CORNER[style.corner].room}`
+      }`}
       style={{ color: inkFor(colour), rotate: `${style.rotate}deg`, translate: `0 ${style.nudge}px` }}
       title={date}
     >
@@ -59,7 +61,7 @@ export default function WallWriting({
       >
         {message}
       </p>
-      <p className={`${caveat.className} ml-2.5 mt-0.5 text-[17px] opacity-[0.62]`}>
+      <p className={`${caveat.className} ml-2.5 mt-0.5 text-[17px] opacity-[0.62] [overflow-wrap:anywhere]`}>
         ~ {name}
         {pinned && ", pinned"}
       </p>

@@ -38,6 +38,13 @@ export function readReacted(raw: string | null, legacy: string | null): Reacted 
   return out;
 }
 
+/** The order to stack a note's stickers: used ones (counted, or pressed here) first, so they sit at the corner. */
+export function stickerOrder(counts: Record<ReactionKey, number>, mine: ReactionKey[]): ReactionKey[] {
+  const used = (k: ReactionKey) => counts[k] > 0 || mine.includes(k);
+  const keys = REACTIONS.map((r) => r.key);
+  return [...keys.filter(used), ...keys.filter((k) => !used(k))];
+}
+
 /** `reacted` with one reaction on a note turned on or off. */
 export function toggleReacted(reacted: Reacted, id: string, key: ReactionKey, on: boolean): Reacted {
   const rest = (reacted[id] ?? []).filter((k) => k !== key);

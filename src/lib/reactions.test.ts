@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REACTIONS, isReaction, readReacted, toggleReacted } from "./reactions.ts";
+import { REACTIONS, isReaction, readReacted, stickerOrder, toggleReacted } from "./reactions.ts";
 
 test("REACTIONS: wave, heart and fire, in that order", () => {
   assert.deepEqual(REACTIONS.map((r) => r.key), ["wave", "heart", "fire"]);
@@ -26,4 +26,10 @@ test("toggleReacted: adds and removes one reaction", () => {
   assert.deepEqual(toggleReacted({ a: ["fire", "wave"] }, "a", "fire", false), { a: ["wave"] });
   assert.deepEqual(toggleReacted({ a: ["fire"] }, "a", "fire", false), {});
   assert.deepEqual(toggleReacted({ a: ["fire"] }, "a", "fire", true), { a: ["fire"] });
+});
+
+test("stickerOrder: used reactions first, so they sit at the corner", () => {
+  assert.deepEqual(stickerOrder({ wave: 0, heart: 0, fire: 2 }, []), ["fire", "wave", "heart"]);
+  assert.deepEqual(stickerOrder({ wave: 0, heart: 1, fire: 0 }, ["wave"]), ["wave", "heart", "fire"]);
+  assert.deepEqual(stickerOrder({ wave: 0, heart: 0, fire: 0 }, []), ["wave", "heart", "fire"]);
 });

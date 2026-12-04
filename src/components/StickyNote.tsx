@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import type { GuestbookNote } from "@/lib/supabase";
-import { REACTIONS, readReacted, toggleReacted, type ReactionKey, type Reacted } from "@/lib/reactions";
+import { REACTIONS, readReacted, stickerOrder, toggleReacted, type ReactionKey, type Reacted } from "@/lib/reactions";
 import { reactToNote } from "@/app/guestbook/actions";
 import WallWriting from "@/components/WallWriting";
 import { hand } from "@/lib/fonts";
@@ -78,7 +78,8 @@ export default function StickyNote({ note }: { note: GuestbookNote }) {
       message={note.message}
       name={note.name}
       date={date}
-      stickers={REACTIONS.map((r) => {
+      stickers={stickerOrder(counts, mine).map((key) => {
+        const r = REACTIONS.find((x) => x.key === key)!;
         const pressed = mine.includes(r.key);
         const count = counts[r.key];
         // Used reactions are always stuck on; the rest show faded while the message is hovered, focused or tapped.

@@ -33,12 +33,13 @@ export function sizeFor(hand: Hand, length: number): number {
 }
 
 export function wallStyle(name: string, message: string): WallStyle {
-  const text = `${name}\n${message}`;
+  // Trimmed as the server saves it, so the Add note preview matches the wall.
+  const text = `${name.trim()}\n${message.trim()}`;
   const hand = HANDS[hash(text, 1) % HANDS.length];
   const d = hash(text, 4) % 12;
   return {
     hand,
-    size: sizeFor(hand, message.length),
+    size: sizeFor(hand, message.trim().length),
     rotate: ((hash(text, 2) % 101) - 50) / 10,
     nudge: (hash(text, 3) % 17) - 8,
     deco: d < 4 ? DECOS[d] : "none",
