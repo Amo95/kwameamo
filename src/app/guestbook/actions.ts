@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createHmac } from "node:crypto";
 import { isReaction } from "@/lib/reactions";
+import { isDeco, isHand } from "@/lib/wall-style";
 import { BOARD_SIZE, boardFor } from "@/lib/boards";
 import type { GuestbookNote } from "@/lib/supabase";
 
@@ -23,7 +24,10 @@ async function visitorHash(): Promise<string | null> {
 }
 
 // Never "*": the row also holds ip_hash, which must not reach the page.
-const NOTE_COLUMNS = "id, name, message, colour, created_at, likes, waves, fires, avatar";
+const NOTE_COLUMNS = "id, name, message, colour, created_at, likes, waves, fires, avatar, hand, deco";
+// Before supabase/2026-12-04-wall-hands.sql has run.
+const REACTION_COLUMNS = "id, name, message, colour, created_at, likes, waves, fires, avatar";
+// Before supabase/2026-11-14-wall-reactions.sql has run.
 const OLD_COLUMNS = "id, name, message, colour, created_at, likes";
 
 /** One board of notes, newest first, and where it sits among the boards. At most a count and 30 rows. */
@@ -45,7 +49,8 @@ export async function getNotes(requested?: string | string[]) {
       .order("id", { ascending: true })
       .range(offset, offset + BOARD_SIZE - 1);
   let { data, error } = await query(NOTE_COLUMNS);
-  // Before supabase/2026-11-14-wall-reactions.sql has run there are no 👋, 🔥 or avatar columns: show the notes anyway.
+  // A column a migration adds is missing until it runs: drop the newest columns and show the notes anyway.
+  if (error?.code === "42703") ({ data, error } = await query(REACTION_COLUMNS));
   if (error?.code === "42703") ({ data, error } = await query(OLD_COLUMNS));
 
   if (error) console.error("Error fetching notes:", error);
@@ -59,6 +64,8 @@ export async function addNote(formData: FormData) {
   const message = String(formData.get("message") ?? "").trim();
   const colour = String(formData.get("colour") ?? "");
   const avatar = String(formData.get("avatar") ?? "");
+  const hand = formData.get("hand");
+  const deco = formData.get("deco");
 
   if (!name || !message) {
     return { error: "Name and message are required" };
@@ -89,15 +96,20 @@ export async function addNote(formData: FormData) {
     }
   }
 
-  const { error } = await supabaseAdmin.from("guestbook").insert([
-    {
-      name,
-      message,
-      colour: COLOURS.includes(colour) ? colour : "yellow",
-      avatar: AVATAR_SEED.test(avatar) ? avatar : null,
-      ip_hash: ipHash,
-    },
-  ]);
+  const note = {
+    name,
+    message,
+    colour: COLOURS.includes(colour) ? colour : "yellow",
+    avatar: AVATAR_SEED.test(avatar) ? avatar : null,
+    ip_hash: ipHash,
+  };
+  let { error } = await supabaseAdmin
+    .from("guestbook")
+    .insert([{ ...note, hand: isHand(hand) ? hand : null, deco: isDeco(deco) ? deco : null }]);
+  // Before supabase/2026-12-04-wall-hands.sql has run there are no hand or deco columns: save the note without them.
+  if (error?.code === "PGRST204" || error?.code === "42703") {
+    ({ error } = await supabaseAdmin.from("guestbook").insert([note]));
+  }
 
   if (error) {
     console.error("Error adding note:", error);

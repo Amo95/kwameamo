@@ -16,4 +16,7 @@ export type GuestbookNote = {
   waves?: number;
   fires?: number;
   avatar?: string | null;
+  /** The hand and decoration the visitor picked (supabase/2026-12-04-wall-hands.sql); null lets the Wall pick. */
+  hand?: string | null;
+  deco?: string | null;
 };
