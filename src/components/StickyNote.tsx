@@ -77,6 +77,8 @@ export default function StickyNote({ note }: { note: GuestbookNote }) {
       colour={note.colour}
       message={note.message}
       name={note.name}
+      hand={note.hand}
+      deco={note.deco}
       date={date}
       stickers={stickerOrder(counts, mine).map((key) => {
         const r = REACTIONS.find((x) => x.key === key)!;

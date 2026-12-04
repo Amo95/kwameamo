@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { HANDS, hand as caveat } from "@/lib/fonts";
-import { PINNED_STYLE, inkFor, wallStyle, type Corner, type Deco } from "@/lib/wall-style";
+import { MISTY, PINNED_STYLE, inkFor, wallStyle, type Corner, type Deco } from "@/lib/wall-style";
+
+// The graffiti hands' overspray: a soft halo in the ink colour. A shadow, not a filter, so it stays cheap on phones.
+export const MIST = "[text-shadow:0_0_.08em_color-mix(in_srgb,currentColor_55%,transparent),0_0_.22em_color-mix(in_srgb,currentColor_22%,transparent)]";
 
 // Hand-drawn boxes and circles come from uneven corner radii.
 const DECO: Record<Deco, string> = {
@@ -19,13 +22,16 @@ const CORNER: Record<Corner, { stack: string; room: string }> = {
 };
 
 /**
- * One message written straight on the Wall: its hand, size, tilt and decoration come from the name and message, its
- * ink from the colour picked. `stickers` (the reactions) sit on one corner.
+ * One message written straight on the Wall: its size and tilt come from the name and message, its hand and decoration
+ * from the visitor's pick (or the name and message when there is none), its ink from the colour picked. `stickers`
+ * (the reactions) sit on one corner.
  */
 export default function WallWriting({
   colour,
   message,
   name,
+  hand,
+  deco,
   date,
   pinned = false,
   stickers,
@@ -33,11 +39,13 @@ export default function WallWriting({
   colour: string;
   message: string;
   name: string;
+  hand?: string | null;
+  deco?: string | null;
   date?: string;
   pinned?: boolean;
   stickers?: ReactNode;
 }) {
-  const style = pinned ? PINNED_STYLE : wallStyle(name, message);
+  const style = pinned ? PINNED_STYLE : wallStyle(name, message, { hand, deco });
   const font = HANDS[style.hand];
   const wide = style.hand === "apple" || style.hand === "salt";
 
@@ -56,7 +64,7 @@ export default function WallWriting({
       <p
         className={`${font.className} ${DECO[style.deco]} ${style.hand === "marker" ? "uppercase tracking-[0.02em]" : ""} ${
           wide ? "leading-[1.5]" : "leading-[1.05]"
-        } [overflow-wrap:anywhere]`}
+        } ${MISTY.has(style.hand) ? MIST : ""} [overflow-wrap:anywhere]`}
         style={{ fontSize: style.size }}
       >
         {message}
