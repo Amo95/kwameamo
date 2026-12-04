@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BOARD_SIZE, boardFor, onBoard } from "@/lib/boards";
+import { LOAD_PIECES, withinBudget, type PaintPiece } from "@/lib/paint";
 import type { GuestbookNote } from "@/lib/supabase";
 
 // Reading the Wall, kept out of the "use server" file: server actions are public endpoints, and only the owner page may
@@ -55,3 +56,30 @@ export async function readBoard(requested: string | string[] | undefined, includ
   const notes = onBoard((data ?? []) as unknown as GuestbookNote[], includeHidden).reverse();
   return { notes, board, boards, total, shown: total - hidden, hiddenReady };
 }
+
+export type SavedPiece = PaintPiece & { created_at: string; hidden_at?: string | null };
+
+/**
+ * A board's paint, oldest first so the newest is drawn on top. Visitors get the visible pieces that fit the load
+ * budget; the owner gets every piece. `ready` is false before supabase/2026-12-04-wall-paint.sql has run.
+ */
+export async function readPaint(board: number, includeHidden: boolean): Promise<{ pieces: SavedPiece[]; ready: boolean }> {
+  // Never ip_hash.
+  let query = supabaseAdmin
+    .from("wall_paint")
+    .select("id, strokes, created_at, hidden_at")
+    .eq("board", board)
+    .order("created_at", { ascending: false })
+    .limit(LOAD_PIECES);
+  if (!includeHidden) query = query.is("hidden_at", null);
+  const { data, error } = await query;
+  // A missing table: Postgres says 42P01, PostgREST says PGRST205.
+  if (error?.code === "42P01" || error?.code === "PGRST205") return { pieces: [], ready: false };
+  if (error) {
+    console.error("Error fetching paint:", error);
+    return { pieces: [], ready: true };
+  }
+  const newestFirst = (data ?? []) as SavedPiece[];
+  return { pieces: includeHidden ? newestFirst.reverse() : withinBudget(newestFirst), ready: true };
+}
+

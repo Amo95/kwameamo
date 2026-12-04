@@ -7,11 +7,14 @@ import { createHmac } from "node:crypto";
 import { isReaction } from "@/lib/reactions";
 import { isDeco, isHand } from "@/lib/wall-style";
 import { readBoard } from "@/lib/wall-data";
+import { boardFor } from "@/lib/boards";
+import { checkPiece } from "@/lib/paint";
 
 const COLOURS = ["yellow", "pink", "blue", "green", "purple"];
 const AVATAR_SEED = /^[a-z0-9]{1,16}$/;
 const NOTE_ID = /^[0-9a-f-]{36}$/i;
 const NOTES_PER_HOUR = 3;
+const PAINT_PER_HOUR = 5;
 
 // A keyed hash of the visitor's IP, only to limit notes per visitor. Null when there is no IP (local dev).
 async function visitorHash(): Promise<string | null> {
@@ -103,4 +106,42 @@ export async function reactToNote(noteId: string, kind: string, on: boolean) {
   }
   revalidatePath("/guestbook");
   return { success: true, count: data };
+}
+
+/** Saves one piece of paint on a board. Everything in it is checked here, since anyone can call this. */
+export async function addPaint(input: unknown): Promise<{ error?: string; success?: true }> {
+  const { count, error: countError } = await supabaseAdmin.from("guestbook").select("id", { count: "exact", head: true });
+  if (countError) {
+    console.error("Error counting notes:", countError);
+    return { error: "That paint couldn't be saved." };
+  }
+  const checked = checkPiece(input, boardFor(count ?? 0, undefined).boards);
+  if ("error" in checked) return checked;
+  const { id, board, strokes } = checked.piece;
+
+  const ipHash = await visitorHash();
+  if (ipHash) {
+    const since = new Date(Date.now() - 3600_000).toISOString();
+    const { count: painted, error } = await supabaseAdmin
+      .from("wall_paint")
+      .select("id", { count: "exact", head: true })
+      .eq("ip_hash", ipHash)
+      .gte("created_at", since);
+    if (error?.code === "42P01" || error?.code === "PGRST205") return { error: "Paint isn't ready yet." };
+    if (error) {
+      console.error("Error checking the paint limit:", error);
+      return { error: "That paint couldn't be saved." };
+    }
+    if ((painted ?? 0) >= PAINT_PER_HOUR) return { error: "You've painted a lot already. Try again in an hour." };
+  }
+
+  const { error } = await supabaseAdmin.from("wall_paint").insert([{ id, board, strokes, ip_hash: ipHash }]);
+  if (error?.code === "42P01" || error?.code === "PGRST205") return { error: "Paint isn't ready yet." };
+  if (error?.code === "23505") return { error: "That piece is already on the Wall." };
+  if (error) {
+    console.error("Error adding paint:", error);
+    return { error: "That paint couldn't be saved." };
+  }
+  revalidatePath("/guestbook");
+  return { success: true };
 }
