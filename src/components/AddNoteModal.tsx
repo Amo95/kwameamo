@@ -5,15 +5,18 @@ import { addNote } from "@/app/guestbook/actions";
 import WallWriting from "@/components/WallWriting";
 import { NOTE_COLOURS, inkFor } from "@/lib/wall-style";
 
-const AVATAR_COUNT = 8;
 const MAX = 100;
+// The stored colour names predate the inks, so name each swatch by the ink it writes in.
+const INK_NAMES: Record<(typeof NOTE_COLOURS)[number], string> = {
+  yellow: "Black",
+  pink: "Red",
+  blue: "Blue",
+  green: "Green",
+  purple: "Purple",
+};
 
 function randomColour() {
   return NOTE_COLOURS[Math.floor(Math.random() * NOTE_COLOURS.length)];
-}
-
-function generateAvatarSeeds() {
-  return Array.from({ length: AVATAR_COUNT }, () => Math.random().toString(36).substring(2, 10));
 }
 
 interface AddNoteModalProps {
@@ -27,8 +30,6 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
-  const [avatarSeeds] = useState(generateAvatarSeeds);
-  const [avatar, setAvatar] = useState(avatarSeeds[0]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -41,7 +42,6 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
     setError("");
     const formData = new FormData(e.currentTarget);
     formData.set("colour", colour);
-    formData.set("avatar", avatar);
     startTransition(async () => {
       const result = await addNote(formData);
       if (result?.error) setError(result.error);
@@ -107,34 +107,15 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
             </div>
 
             <div>
-              <span className="mb-2 block text-[13px] font-medium text-foreground">Avatar</span>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Avatar">
-                {avatarSeeds.map((seed, i) => (
-                  <button
-                    key={seed}
-                    type="button"
-                    onClick={() => setAvatar(seed)}
-                    aria-pressed={avatar === seed}
-                    aria-label={`Avatar ${i + 1}`}
-                    className={`h-10 w-10 overflow-hidden rounded-full bg-panel transition-transform ${avatar === seed ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background" : "hover:scale-105"}`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`https://api.navii.dev/avatar/${seed}?size=40`} alt="" className="h-full w-full" />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <span className="mb-2 block text-[13px] font-medium text-foreground">Colour</span>
-              <div className="flex gap-2" role="group" aria-label="Note colour">
+              <span className="mb-2 block text-[13px] font-medium text-foreground">Ink</span>
+              <div className="flex gap-2" role="group" aria-label="Ink colour">
                 {NOTE_COLOURS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setColour(c)}
                     aria-pressed={colour === c}
-                    aria-label={c[0].toUpperCase() + c.slice(1)}
+                    aria-label={INK_NAMES[c]}
                     className={`h-9 w-9 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)] transition-transform ${colour === c ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background" : "hover:scale-105"}`}
                     style={{ backgroundColor: inkFor(c) }}
                   />
@@ -149,7 +130,7 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
               disabled={isPending}
               className="mt-1 h-11 rounded-full bg-foreground px-5 text-[14px] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {isPending ? "Pinning…" : "Pin it to the Wall"}
+              {isPending ? "Writing…" : "Write it on the Wall"}
             </button>
           </form>
 
