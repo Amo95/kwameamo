@@ -8,7 +8,7 @@ import { isReaction } from "@/lib/reactions";
 import { isDeco, isHand } from "@/lib/wall-style";
 import { readBoard } from "@/lib/wall-data";
 import { boardFor } from "@/lib/boards";
-import { checkPiece } from "@/lib/paint";
+import { checkPiece, saveResult } from "@/lib/paint";
 
 const COLOURS = ["yellow", "pink", "blue", "green", "purple"];
 const AVATAR_SEED = /^[a-z0-9]{1,16}$/;
@@ -119,29 +119,16 @@ export async function addPaint(input: unknown): Promise<{ error?: string; succes
   if ("error" in checked) return checked;
   const { id, board, strokes } = checked.piece;
 
-  const ipHash = await visitorHash();
-  if (ipHash) {
-    const since = new Date(Date.now() - 3600_000).toISOString();
-    const { count: painted, error } = await supabaseAdmin
-      .from("wall_paint")
-      .select("id", { count: "exact", head: true })
-      .eq("ip_hash", ipHash)
-      .gte("created_at", since);
-    if (error?.code === "42P01" || error?.code === "PGRST205") return { error: "Paint isn't ready yet." };
-    if (error) {
-      console.error("Error checking the paint limit:", error);
-      return { error: "That paint couldn't be saved." };
-    }
-    if ((painted ?? 0) >= PAINT_PER_HOUR) return { error: "You've painted a lot already. Try again in an hour." };
-  }
-
-  const { error } = await supabaseAdmin.from("wall_paint").insert([{ id, board, strokes, ip_hash: ipHash }]);
-  if (error?.code === "42P01" || error?.code === "PGRST205") return { error: "Paint isn't ready yet." };
-  if (error?.code === "23505") return { error: "That piece is already on the Wall." };
-  if (error) {
-    console.error("Error adding paint:", error);
-    return { error: "That paint couldn't be saved." };
-  }
-  revalidatePath("/guestbook");
-  return { success: true };
+  // The limit and the insert happen together in the database, so a burst of requests can't slip past the limit.
+  const { data, error } = await supabaseAdmin.rpc("add_wall_paint", {
+    p_id: id,
+    p_board: board,
+    p_strokes: strokes,
+    p_ip_hash: await visitorHash(),
+    p_per_hour: PAINT_PER_HOUR,
+  });
+  const result = saveResult(data, error?.code);
+  if (error && result.error !== "Paint isn't ready yet.") console.error("Error adding paint:", error);
+  if (result.success) revalidatePath("/guestbook");
+  return result;
 }

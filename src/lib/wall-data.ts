@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BOARD_SIZE, boardFor, onBoard } from "@/lib/boards";
-import { LOAD_PIECES, withinBudget, type PaintPiece } from "@/lib/paint";
+import { LOAD_PIECES, mergeOldestFirst, withinBudget, type PaintPiece } from "@/lib/paint";
 import type { GuestbookNote } from "@/lib/supabase";
 
 // Reading the Wall, kept out of the "use server" file: server actions are public endpoints, and only the owner page may
@@ -59,27 +59,33 @@ export async function readBoard(requested: string | string[] | undefined, includ
 
 export type SavedPiece = PaintPiece & { created_at: string; hidden_at?: string | null };
 
-/**
- * A board's paint, oldest first so the newest is drawn on top. Visitors get the visible pieces that fit the load
- * budget; the owner gets every piece. `ready` is false before supabase/2026-12-04-wall-paint.sql has run.
- */
-export async function readPaint(board: number, includeHidden: boolean): Promise<{ pieces: SavedPiece[]; ready: boolean }> {
-  // Never ip_hash.
-  let query = supabaseAdmin
+// The newest pieces on a board, shown or hidden, newest first. Never ip_hash.
+function newestPaint(board: number, hidden: boolean) {
+  const query = supabaseAdmin
     .from("wall_paint")
     .select("id, strokes, created_at, hidden_at")
     .eq("board", board)
     .order("created_at", { ascending: false })
     .limit(LOAD_PIECES);
-  if (!includeHidden) query = query.is("hidden_at", null);
-  const { data, error } = await query;
+  return hidden ? query.not("hidden_at", "is", null) : query.is("hidden_at", null);
+}
+
+/**
+ * A board's paint, oldest first so the newest is drawn on top. Visitors get the visible pieces that fit the load
+ * budget. The owner gets every piece a visitor could be shown, plus the newest hidden ones, so hiding a flood never
+ * pushes older visible pieces out of reach. `ready` is false before supabase/2026-12-04-wall-paint.sql has run.
+ */
+export async function readPaint(board: number, includeHidden: boolean): Promise<{ pieces: SavedPiece[]; ready: boolean }> {
+  const [shown, hidden] = await Promise.all([newestPaint(board, false), includeHidden ? newestPaint(board, true) : null]);
+  const error = shown.error ?? hidden?.error;
   // A missing table: Postgres says 42P01, PostgREST says PGRST205.
   if (error?.code === "42P01" || error?.code === "PGRST205") return { pieces: [], ready: false };
   if (error) {
     console.error("Error fetching paint:", error);
     return { pieces: [], ready: true };
   }
-  const newestFirst = (data ?? []) as SavedPiece[];
-  return { pieces: includeHidden ? newestFirst.reverse() : withinBudget(newestFirst), ready: true };
+  const visible = (shown.data ?? []) as SavedPiece[];
+  if (!includeHidden) return { pieces: withinBudget(visible), ready: true };
+  return { pieces: mergeOldestFirst(visible, (hidden?.data ?? []) as SavedPiece[]), ready: true };
 }
 

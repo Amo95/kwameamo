@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LOAD_PIECES, SPRAY_RADIUS, checkPiece, sprayDots, withinBudget } from "./paint.ts";
+import { LOAD_PIECES, SPRAY_RADIUS, checkPiece, drawInFrames, mergeOldestFirst, saveResult, sprayDots, withinBudget } from "./paint.ts";
 
 const ID = "3f1c2b9a-8d7e-4c6b-9a5f-1e2d3c4b5a69";
 const ok = { id: ID, board: 1, strokes: [{ tool: "spray", ink: "pink", points: [10, 20, 30, 40] }] };
@@ -50,3 +50,43 @@ test("withinBudget: newest pieces until the point budget, drawn oldest first", (
   assert.deepEqual(kept.map((p) => p.id), ["mid", "new"]);
   assert.equal(withinBudget(Array.from({ length: 150 }, (_, i) => piece(`p${i}`, 1))).length, LOAD_PIECES);
 });
+
+test("mergeOldestFirst: the owner's visible and hidden pieces, oldest first", () => {
+  const p = (id: string, t: number) => ({ id, created_at: new Date(t * 1000).toISOString() });
+  const visible = [p("v3", 3), p("v1", 1)];
+  const hidden = [p("h4", 4), p("h2", 2)];
+  assert.deepEqual(mergeOldestFirst(visible, hidden).map((x) => x.id), ["v1", "h2", "v3", "h4"]);
+});
+
+test("saveResult: what the save function said, in the painter's words", () => {
+  assert.deepEqual(saveResult("ok", undefined), { success: true });
+  assert.match(saveResult("limit", undefined).error ?? "", /Try again in an hour/);
+  assert.match(saveResult("exists", undefined).error ?? "", /already on the Wall/);
+  for (const code of ["PGRST202", "42883", "42P01", "PGRST205"]) assert.equal(saveResult(null, code).error, "Paint isn't ready yet.");
+  assert.equal(saveResult(null, "08006").error, "That paint couldn't be saved.");
+  assert.equal(saveResult("anything else", undefined).error, "That paint couldn't be saved.");
+});
+
+test("drawInFrames: draws until the frame budget is spent, then carries on next frame, in order", () => {
+  let clock = 0;
+  const frames: (() => void)[] = [];
+  const drawn: number[] = [];
+  drawInFrames([1, 2, 3, 4, 5], (n) => { drawn.push(n); clock += 5; }, { now: () => clock, nextFrame: (f) => frames.push(f), budgetMs: 8 });
+  assert.deepEqual(drawn, [1, 2]);
+  frames.shift()!();
+  assert.deepEqual(drawn, [1, 2, 3, 4]);
+  frames.shift()!();
+  assert.deepEqual(drawn, [1, 2, 3, 4, 5]);
+  assert.equal(frames.length, 0);
+});
+
+test("drawInFrames: a cancelled draw draws nothing more", () => {
+  const frames: (() => void)[] = [];
+  const drawn: number[] = [];
+  let clock = 0;
+  const cancel = drawInFrames([1, 2, 3], (n) => { drawn.push(n); clock += 10; }, { now: () => clock, nextFrame: (f) => frames.push(f), budgetMs: 8 });
+  cancel();
+  frames.shift()?.();
+  assert.deepEqual(drawn, [1]);
+});
+

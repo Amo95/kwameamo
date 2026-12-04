@@ -91,6 +91,45 @@ export function sprayDots(pieceId: string, stroke: number, point: number, x: num
   return dots;
 }
 
+/** The owner's list: the pieces visitors can see and the hidden ones, each newest first, merged oldest first. */
+export function mergeOldestFirst<T extends { created_at: string }>(visible: T[], hidden: T[]): T[] {
+  return [...visible, ...hidden].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+}
+
+const NOT_READY = ["PGRST202", "42883", "42P01", "PGRST205"];
+
+/** What the add_wall_paint function (or the error calling it) means for the painter. */
+export function saveResult(status: unknown, errorCode: string | undefined): { error?: string; success?: true } {
+  if (errorCode && NOT_READY.includes(errorCode)) return { error: "Paint isn't ready yet." };
+  if (!errorCode && status === "ok") return { success: true };
+  if (!errorCode && status === "limit") return { error: "You've painted a lot already. Try again in an hour." };
+  if (!errorCode && status === "exists") return { error: "That piece is already on the Wall." };
+  return { error: "That paint couldn't be saved." };
+}
+
+/**
+ * Calls `draw` on each item in order, a frame's budget at a time, so a heavy board never freezes a phone: whatever
+ * doesn't fit in this frame waits for the next. Returns a function that stops it.
+ */
+export function drawInFrames<T>(
+  items: T[],
+  draw: (item: T) => void,
+  { now, nextFrame, budgetMs }: { now: () => number; nextFrame: (f: () => void) => void; budgetMs: number },
+): () => void {
+  let i = 0;
+  let stopped = false;
+  const frame = () => {
+    if (stopped) return;
+    const start = now();
+    while (i < items.length && now() - start < budgetMs) draw(items[i++]);
+    if (i < items.length) nextFrame(frame);
+  };
+  frame();
+  return () => {
+    stopped = true;
+  };
+}
+
 /** The newest pieces that fit the Wall's load budget, returned oldest first so the newest is drawn on top. */
 export function withinBudget<T extends { strokes: Stroke[] }>(newestFirst: T[]): T[] {
   const kept: T[] = [];
