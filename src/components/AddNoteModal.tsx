@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { addNote } from "@/app/guestbook/actions";
-import NoteCard, { NOTE_COLOURS, noteColour } from "@/components/NoteCard";
+import WallWriting from "@/components/WallWriting";
+import { NOTE_COLOURS, inkFor } from "@/lib/wall-style";
 
 const AVATAR_COUNT = 8;
 const MAX = 100;
@@ -135,7 +136,7 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
                     aria-pressed={colour === c}
                     aria-label={c[0].toUpperCase() + c.slice(1)}
                     className={`h-9 w-9 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)] transition-transform ${colour === c ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background" : "hover:scale-105"}`}
-                    style={{ backgroundColor: noteColour(c) }}
+                    style={{ backgroundColor: inkFor(c) }}
                   />
                 ))}
               </div>
@@ -154,14 +155,9 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
 
           <div className="max-sm:order-first">
             <p className="mb-3 text-center text-[12px] text-muted">How it will look</p>
-            <NoteCard
-              colour={colour}
-              message={message || "Your note…"}
-              name={name || "Your name"}
-              avatar={avatar}
-              date="Just now"
-              rotation={1.2}
-            />
+            <div className="grid min-h-[160px] place-items-center rounded-2xl bg-[var(--wall)] p-6">
+              <WallWriting colour={colour} message={message || "Your note…"} name={name || "Your name"} />
+            </div>
           </div>
         </div>
       </div>

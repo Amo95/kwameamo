@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import StickyNote from "@/components/StickyNote";
-import NoteCard from "@/components/NoteCard";
+import WallWriting from "@/components/WallWriting";
 import AddNoteButton from "@/components/AddNoteButton";
 import { getNotes } from "./actions";
 
@@ -8,13 +8,6 @@ export const metadata: Metadata = {
   title: "The Wall - James Kwame Amo",
   description: "Leave a note, say hi.",
 };
-
-// A fixed tilt per note, from -3 to +3 degrees, so notes never jump between renders.
-function rotationFor(id: string): number {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return ((Math.abs(hash) % 61) - 30) / 10;
-}
 
 export default async function GuestbookPage() {
   const notes = await getNotes();
@@ -47,23 +40,16 @@ export default async function GuestbookPage() {
           )}
         </div>
 
-        {/* Notes: each grows to fit its message; my note stays pinned first. */}
-        <div className="columns-1 gap-6 pt-2 sm:columns-2 lg:columns-3">
-          <div className="mb-6 break-inside-avoid">
-            <NoteCard
-              pinned
-              colour="yellow"
-              message="Thanks for stopping by. Say hi, leave a tip, or tell me what to build next."
-              name="James"
-              avatar="james"
-              date="Pinned"
-              rotation={-1.6}
-            />
-          </div>
+        {/* The wall: messages wrap like words on a line, each in its own hand; my note stays first. */}
+        <div className="flex flex-wrap items-center justify-center gap-x-[18px] gap-y-2.5 rounded-3xl bg-[var(--wall)] px-3.5 py-6 sm:gap-x-[30px] sm:gap-y-3.5 sm:px-6 sm:py-9">
+          <WallWriting
+            pinned
+            colour="yellow"
+            message="Thanks for stopping by. Say hi, leave a tip, or tell me what to build next."
+            name="James"
+          />
           {notes.map((note) => (
-            <div key={note.id} className="mb-6 break-inside-avoid">
-              <StickyNote note={note} rotation={rotationFor(note.id)} />
-            </div>
+            <StickyNote key={note.id} note={note} />
           ))}
         </div>
         {notes.length === 0 && (

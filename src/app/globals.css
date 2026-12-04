@@ -33,13 +33,13 @@
   --star-5: #a16207;
   --star-edge: #854d0e;
   --intro-backdrop: rgba(255, 255, 255, 0.94);
-  /* Wall notes: pastel paper by day, deep muted paper at night, with ink to match. */
-  --note-yellow: #fdf0a6;
-  --note-pink: #fbd3e1;
-  --note-blue: #cfe3fb;
-  --note-green: #cdeccf;
-  --note-purple: #e3d7fb;
-  --note-ink: #2b2620;
+  /* The Wall: the painted surface, and the ink each note colour writes in. */
+  --wall: #f6f5f1;
+  --ink-yellow: #1c1c1c;
+  --ink-pink: #c8343f;
+  --ink-blue: #1f5fbf;
+  --ink-green: #2f7d4f;
+  --ink-purple: #6a43b5;
   /* The current streak on the 3D grid. */
   --contrib-run: #eab308;
 }
@@ -78,12 +78,12 @@
   --star-5: #ca8a04;
   --star-edge: #a16207;
   --intro-backdrop: rgba(5, 5, 5, 0.94);
-  --note-yellow: #3b3415;
-  --note-pink: #3d1f2b;
-  --note-blue: #1b2c42;
-  --note-green: #1b3322;
-  --note-purple: #2a2242;
-  --note-ink: #f3efe6;
+  --wall: #19191b;
+  --ink-yellow: #f1efe9;
+  --ink-pink: #ff8a8f;
+  --ink-blue: #7fb2ff;
+  --ink-green: #7fd6a0;
+  --ink-purple: #c3a8ff;
   --contrib-run: #facc15;
 }
 

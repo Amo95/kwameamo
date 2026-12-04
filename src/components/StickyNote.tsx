@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { GuestbookNote } from "@/lib/supabase";
 import { REACTIONS, readReacted, toggleReacted, type ReactionKey, type Reacted } from "@/lib/reactions";
 import { reactToNote } from "@/app/guestbook/actions";
-import NoteCard from "@/components/NoteCard";
+import WallWriting from "@/components/WallWriting";
 
 // What this browser reacted with lives in localStorage; every note re-reads it when it changes.
 const KEY = "wall-reactions";
@@ -41,7 +41,7 @@ function subscribe(listener: () => void) {
 
 const EMPTY: Reacted = {};
 
-export default function StickyNote({ note, rotation }: { note: GuestbookNote; rotation: number }) {
+export default function StickyNote({ note }: { note: GuestbookNote }) {
   const reacted = useSyncExternalStore(subscribe, read, () => EMPTY);
   const mine = reacted[note.id] ?? [];
   const [counts, setCounts] = useState<Record<ReactionKey, number>>({
@@ -72,14 +72,12 @@ export default function StickyNote({ note, rotation }: { note: GuestbookNote; ro
   const date = new Date(note.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
   return (
-    <NoteCard
+    <WallWriting
       colour={note.colour}
       message={note.message}
       name={note.name}
-      avatar={note.avatar || note.name}
       date={date}
-      rotation={rotation}
-      actions={
+      stickers={
         <div className="flex gap-1">
           {REACTIONS.map((r) => {
             const pressed = mine.includes(r.key);
@@ -92,8 +90,8 @@ export default function StickyNote({ note, rotation }: { note: GuestbookNote; ro
                 aria-label={`${r.label}, ${counts[r.key]}`}
                 className={`h-6 whitespace-nowrap rounded-full px-[7px] text-[12px] tabular-nums transition-[background-color,transform] duration-150 active:scale-95 motion-reduce:transition-none ${
                   pressed
-                    ? "bg-[color-mix(in_srgb,var(--note-ink)_18%,transparent)] font-semibold"
-                    : "bg-[color-mix(in_srgb,var(--note-ink)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--note-ink)_13%,transparent)]"
+                    ? "bg-[color-mix(in_srgb,currentColor_18%,transparent)] font-semibold"
+                    : "bg-[color-mix(in_srgb,currentColor_8%,transparent)] hover:bg-[color-mix(in_srgb,currentColor_13%,transparent)]"
                 }`}
               >
                 <span aria-hidden="true">{r.emoji}</span> {counts[r.key]}
