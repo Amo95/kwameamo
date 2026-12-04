@@ -45,7 +45,8 @@ const pick =<T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.len
 const randomColour = () => pick(NOTE_COLOURS);
 const randomHand = () => pick(HAND_KEYS);
 
-// A picker option: a hidden native radio (so Tab and the arrow keys work) with a styled label.
+// A picker option: a hidden native radio (so Tab and the arrow keys work) with a styled label. The label is `relative`
+// so the radio scrolls with the dialog and focus scrolls to the right place.
 const OPTION = "sr-only peer";
 const CHOICE =
   "rounded-[14px] bg-panel text-foreground transition-colors peer-checked:bg-background peer-checked:shadow-[inset_0_0_0_2px_var(--color-foreground)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground";
@@ -181,7 +182,7 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
               </legend>
               <div className="flex flex-wrap gap-2">
                 {DECO_KEYS.map((d) => (
-                  <label key={d}>
+                  <label key={d} className="relative">
                     <input
                       type="radio" name="deco-choice" value={d} className={OPTION}
                       checked={deco === d} onChange={() => setDeco(d)}
