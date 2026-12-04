@@ -51,11 +51,12 @@ export default function PaintToolbar({ tool, ink, canUndo, saving, full, error, 
   useEffect(() => first.current?.focus(), []);
 
   return (
-    <div className="fixed inset-x-0 bottom-3.5 z-50 flex flex-col items-center gap-2 px-2 sm:bottom-5">
+    // Full width only to centre the pill: the strip either side lets the pointer through to the paint area.
+    <div className="pointer-events-none fixed inset-x-0 bottom-3.5 z-50 flex flex-col items-center gap-2 px-2 sm:bottom-5">
       {(error || full) && (
         <p
           role={error ? "alert" : "status"}
-          className={`rounded-full px-3.5 py-1.5 text-[12.5px] shadow-md ${error ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-background text-muted ring-1 ring-black/10 dark:ring-white/15"}`}
+          className={`pointer-events-auto rounded-full px-3.5 py-1.5 text-[12.5px] shadow-md ${error ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-background text-muted ring-1 ring-black/10 dark:ring-white/15"}`}
         >
           {error || "This piece is full. Press Done to put it up."}
         </p>
@@ -63,7 +64,7 @@ export default function PaintToolbar({ tool, ink, canUndo, saving, full, error, 
       <div
         role="toolbar"
         aria-label="Paint"
-        className="flex max-w-full items-center gap-0.5 rounded-full bg-background p-1 shadow-[0_6px_24px_rgba(0,0,0,0.16)] ring-1 ring-black/10 dark:ring-white/15 sm:gap-1.5 sm:p-1.5"
+        className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full bg-background p-1 shadow-[0_6px_24px_rgba(0,0,0,0.16)] ring-1 ring-black/10 dark:ring-white/15 sm:gap-1.5 sm:p-1.5"
       >
         {TOOLS.map((t) => (
           <button

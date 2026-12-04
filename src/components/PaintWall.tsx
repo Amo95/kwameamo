@@ -14,7 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addPaint } from "@/app/guestbook/actions";
-import { MAX_POINTS, MAX_STROKES, PAINT_H, PAINT_W, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
+import { MAX_POINTS, MAX_STROKES, PAINT_H, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
@@ -71,14 +71,21 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     if (!canvas) return;
     // What was last drawn, so a resize or class change that changes neither the width nor the inks draws nothing.
     let drawn = "";
+    let stop = () => {};
     const draw = () => {
       const inks = themeInks();
       const key = `${canvas.clientWidth}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
       if (key === drawn) return;
       drawn = key;
+      stop();
       const ctx = fitCanvas(canvas);
       if (!ctx) return;
-      for (const p of pieces) drawPiece(ctx, p, inks);
+      // A few pieces per frame, so a heavy board never freezes a phone's taps or scrolling.
+      stop = drawInFrames(pieces, (p) => drawPiece(ctx, p, inks), {
+        now: () => performance.now(),
+        nextFrame: (f) => requestAnimationFrame(f),
+        budgetMs: 8,
+      });
     };
     draw();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +98,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     const theme = new MutationObserver(draw);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
     return () => {
+      stop();
       clearTimeout(timer);
       resize.disconnect();
       theme.disconnect();
@@ -130,13 +138,19 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     if (!list.length) return;
     setError("");
     startSaving(async () => {
-      const result = await addPaint({ id, board, strokes: list });
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      leave();
-      router.refresh();
+      // A dropped connection, or a page left open across a deploy, throws: keep the paint and say so.
+      const result = await addPaint({ id, board, strokes: list }).catch(() => ({
+        error: "That paint couldn't be saved. Check your connection and try again.",
+      }));
+      // Updates after an await need their own transition, so the overlay leaves in the same render that brings the
+      // saved piece, with no blink.
+      startSaving(() => {
+        if (result.error) setError(result.error);
+        else {
+          leave();
+          router.refresh();
+        }
+      });
     });
   };
 
