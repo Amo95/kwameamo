@@ -31,7 +31,7 @@ const HASHED_HANDS: Hand[] = ["marker", "caveat", "gloria", "apple", "salt"];
 const DECOS: Deco[] = ["box", "circle", "underline", "wavy"];
 const CORNERS: Corner[] = ["tl", "tr", "br"];
 // Wide hands are written smaller so every message takes about the same room.
-const SCALE: Record<Hand, number> = { marker: 0.85, caveat: 1, gloria: 0.75, apple: 0.6, salt: 0.6, tag: 1, spray: 0.8 };
+const SCALE: Record<Hand, number> = { marker: 0.85, caveat: 1, gloria: 0.75, apple: 0.6, salt: 0.6, tag: 0.95, spray: 0.66 };
 
 export const PINNED_STYLE: WallStyle = { hand: "marker", size: 26, rotate: -2, nudge: 0, deco: "box", corner: "tr" };
 
