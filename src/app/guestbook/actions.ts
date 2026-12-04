@@ -6,8 +6,7 @@ import { headers } from "next/headers";
 import { createHmac } from "node:crypto";
 import { isReaction } from "@/lib/reactions";
 import { isDeco, isHand } from "@/lib/wall-style";
-import { BOARD_SIZE, boardFor } from "@/lib/boards";
-import type { GuestbookNote } from "@/lib/supabase";
+import { readBoard } from "@/lib/wall-data";
 
 const COLOURS = ["yellow", "pink", "blue", "green", "purple"];
 const AVATAR_SEED = /^[a-z0-9]{1,16}$/;
@@ -23,39 +22,11 @@ async function visitorHash(): Promise<string | null> {
   return createHmac("sha256", key).update(`wall:${ip}`).digest("hex");
 }
 
-// Never "*": the row also holds ip_hash, which must not reach the page.
-const NOTE_COLUMNS = "id, name, message, colour, created_at, likes, waves, fires, avatar, hand, deco";
-// Before supabase/2026-12-04-wall-hands.sql has run.
-const REACTION_COLUMNS = "id, name, message, colour, created_at, likes, waves, fires, avatar";
-// Before supabase/2026-11-14-wall-reactions.sql has run.
-const OLD_COLUMNS = "id, name, message, colour, created_at, likes";
-
-/** One board of notes, newest first, and where it sits among the boards. At most a count and 30 rows. */
+/** One board of the visible notes, newest first, and where it sits among the boards. Never hidden notes. */
 export async function getNotes(requested?: string | string[]) {
-  const { count, error: countError } = await supabaseAdmin.from("guestbook").select("id", { count: "exact", head: true });
-  if (countError) {
-    console.error("Error counting notes:", countError);
-    return { notes: [] as GuestbookNote[], board: 1, boards: 1, total: 0 };
-  }
-  const total = count ?? 0;
-  const { board, boards, offset } = boardFor(total, requested);
-
-  // Oldest first, so board 1 is always the first notes ever left; the id breaks ties between equal times.
-  const query = (columns: string) =>
-    supabaseAdmin
-      .from("guestbook")
-      .select(columns)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(offset, offset + BOARD_SIZE - 1);
-  let { data, error } = await query(NOTE_COLUMNS);
-  // A column a migration adds is missing until it runs: drop the newest columns and show the notes anyway.
-  if (error?.code === "42703") ({ data, error } = await query(REACTION_COLUMNS));
-  if (error?.code === "42703") ({ data, error } = await query(OLD_COLUMNS));
-
-  if (error) console.error("Error fetching notes:", error);
-  const notes = ((data ?? []) as unknown as GuestbookNote[]).reverse();
-  return { notes, board, boards, total };
+  const { notes, board, boards, shown } = await readBoard(requested, false);
+  for (const note of notes) delete note.hidden_at;
+  return { notes, board, boards, shown };
 }
 
 export async function addNote(formData: FormData) {

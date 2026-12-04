@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardFor, boardLinks } from "./boards.ts";
+import { boardFor, boardLinks, onBoard } from "./boards.ts";
 
 test("boardFor: boards fill 30 at a time, oldest first", () => {
   assert.deepEqual(boardFor(0, undefined), { board: 1, boards: 1, offset: 0 });
@@ -26,4 +26,14 @@ test("boardLinks: past 7, first, last and the neighbours of the current board", 
   assert.deepEqual(boardLinks(1, 20), [1, 2, "gap", 20]);
   assert.deepEqual(boardLinks(20, 20), [1, "gap", 19, 20]);
   assert.deepEqual(boardLinks(3, 20), [1, 2, 3, 4, "gap", 20]);
+});
+
+test("onBoard: hidden notes drop out but never change the board's rows", () => {
+  const rows = [{ id: "a", hidden_at: null }, { id: "b", hidden_at: "2026-12-04T10:00:00Z" }, { id: "c" }];
+  assert.deepEqual(onBoard(rows, false).map((r) => r.id), ["a", "c"]);
+  assert.deepEqual(onBoard(rows, true).map((r) => r.id), ["a", "b", "c"]);
+});
+
+test("boardFor: hidden notes still count, so boards never shift", () => {
+  assert.deepEqual(boardFor(31, "2"), { board: 2, boards: 2, offset: 30 });
 });

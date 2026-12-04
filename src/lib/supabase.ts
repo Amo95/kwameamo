@@ -19,4 +19,6 @@ export type GuestbookNote = {
   /** The hand and decoration the visitor picked (supabase/2026-12-04-wall-hands.sql); null lets the Wall pick. */
   hand?: string | null;
   deco?: string | null;
+  /** When the owner hid it (supabase/2026-12-04-wall-owner.sql); null or missing means it shows. */
+  hidden_at?: string | null;
 };

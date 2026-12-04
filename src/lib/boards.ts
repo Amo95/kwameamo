@@ -11,6 +11,12 @@ export function boardFor(total: number, requested: string | string[] | undefined
   return { board, boards, offset: (board - 1) * BOARD_SIZE };
 }
 
+/** A board's rows as shown: hidden notes drop out after the board's rows are read, so they still hold their place and
+ * no note moves to another board. The owner sees them all. */
+export function onBoard<T extends { hidden_at?: string | null }>(rows: T[], includeHidden: boolean): T[] {
+  return includeHidden ? rows : rows.filter((r) => !r.hidden_at);
+}
+
 /** The board numbers for the index: all of them up to 7, past that the first, the last and the current one's
  * neighbours, with a "gap" wherever numbers are skipped. Empty when there is only one board. */
 export function boardLinks(board: number, boards: number): (number | "gap")[] {

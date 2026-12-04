@@ -1,0 +1,57 @@
+import "server-only";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { BOARD_SIZE, boardFor, onBoard } from "@/lib/boards";
+import type { GuestbookNote } from "@/lib/supabase";
+
+// Reading the Wall, kept out of the "use server" file: server actions are public endpoints, and only the owner page may
+// ask for hidden notes.
+
+// Never "*": the row also holds ip_hash, which must not reach the page. Each migration adds columns, so until one has
+// run, the read drops back to the columns that exist.
+const COLUMN_SETS = [
+  "id, name, message, colour, created_at, likes, waves, fires, avatar, hand, deco, hidden_at",
+  // Before supabase/2026-12-04-wall-owner.sql has run: nothing is hidden.
+  "id, name, message, colour, created_at, likes, waves, fires, avatar, hand, deco",
+  // Before supabase/2026-12-04-wall-hands.sql has run.
+  "id, name, message, colour, created_at, likes, waves, fires, avatar",
+  // Before supabase/2026-11-14-wall-reactions.sql has run.
+  "id, name, message, colour, created_at, likes",
+];
+
+/**
+ * One board of notes, newest first, and where it sits among the boards. `total` counts every note, hidden or not, so
+ * boards never shift; `shown` counts the notes visitors see. At most three counts and 30 rows.
+ */
+export async function readBoard(requested: string | string[] | undefined, includeHidden: boolean) {
+  const { count, error: countError } = await supabaseAdmin.from("guestbook").select("id", { count: "exact", head: true });
+  if (countError) {
+    console.error("Error counting notes:", countError);
+    return { notes: [] as GuestbookNote[], board: 1, boards: 1, total: 0, shown: 0, hiddenReady: false };
+  }
+  const total = count ?? 0;
+  const { board, boards, offset } = boardFor(total, requested);
+
+  // Oldest first, so board 1 is always the first notes ever left; the id breaks ties between equal times.
+  const query = (columns: string) =>
+    supabaseAdmin
+      .from("guestbook")
+      .select(columns)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + BOARD_SIZE - 1);
+  let set = 0;
+  let { data, error } = await query(COLUMN_SETS[set]);
+  while (error?.code === "42703" && set < COLUMN_SETS.length - 1) ({ data, error } = await query(COLUMN_SETS[++set]));
+  if (error) console.error("Error fetching notes:", error);
+  const hiddenReady = !error && set === 0;
+
+  let hidden = 0;
+  if (hiddenReady) {
+    const res = await supabaseAdmin.from("guestbook").select("id", { count: "exact", head: true }).not("hidden_at", "is", null);
+    if (res.error) console.error("Error counting hidden notes:", res.error);
+    else hidden = res.count ?? 0;
+  }
+
+  const notes = onBoard((data ?? []) as unknown as GuestbookNote[], includeHidden).reverse();
+  return { notes, board, boards, total, shown: total - hidden, hiddenReady };
+}
