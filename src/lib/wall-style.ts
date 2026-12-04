@@ -2,6 +2,14 @@
 // visitor picked if any, so the server, the browser and the Add note preview all draw it the same way.
 
 export const NOTE_COLOURS = ["yellow", "pink", "blue", "green", "purple"] as const;
+// The stored colour names predate the inks, so each is named by the ink it writes in (notes and paint).
+export const INK_NAMES: Record<(typeof NOTE_COLOURS)[number], string> = {
+  yellow: "Black",
+  pink: "Red",
+  blue: "Blue",
+  green: "Green",
+  purple: "Purple",
+};
 
 export type Hand = "marker" | "caveat" | "gloria" | "apple" | "salt" | "tag" | "spray";
 export type Deco = "none" | "box" | "circle" | "underline" | "wavy";

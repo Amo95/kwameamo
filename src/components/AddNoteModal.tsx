@@ -8,6 +8,7 @@ import { HANDS as FONTS, hand as caveat } from "@/lib/fonts";
 import {
   DECO_NAMES,
   HAND_NAMES,
+  INK_NAMES,
   MISTY,
   NOTE_COLOURS,
   inkFor,
@@ -17,14 +18,6 @@ import {
 } from "@/lib/wall-style";
 
 const MAX = 100;
-// The stored colour names predate the inks, so name each swatch by the ink it writes in.
-const INK_NAMES: Record<(typeof NOTE_COLOURS)[number], string> = {
-  yellow: "Black",
-  pink: "Red",
-  blue: "Blue",
-  green: "Green",
-  purple: "Purple",
-};
 
 const HAND_KEYS = Object.keys(HAND_NAMES) as Hand[];
 const DECO_KEYS = Object.keys(DECO_NAMES) as Deco[];
