@@ -1,0 +1,42 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { inkFor, sizeFor, wallStyle } from "./wall-style.ts";
+
+test("wallStyle: same name and message give the same style", () => {
+  assert.deepEqual(wallStyle("Esi", "Akwaaba"), wallStyle("Esi", "Akwaaba"));
+});
+
+test("wallStyle: every value in range", () => {
+  for (let i = 0; i < 500; i++) {
+    const s = wallStyle(`n${i}`, "x".repeat(1 + (i % 100)));
+    assert.ok(["marker", "caveat", "gloria", "apple", "salt"].includes(s.hand));
+    assert.ok(["none", "box", "circle", "underline", "wavy"].includes(s.deco));
+    assert.ok(["tl", "tr", "bl", "br"].includes(s.corner));
+    assert.ok(s.rotate >= -5 && s.rotate <= 5);
+    assert.ok(s.nudge >= -8 && s.nudge <= 8);
+    assert.ok(s.size >= 14 && s.size <= 38);
+  }
+});
+
+test("wallStyle: about a third get a decoration", () => {
+  const n = 1000;
+  const decorated = Array.from({ length: n }, (_, i) => wallStyle(`v${i}`, "hi")).filter((s) => s.deco !== "none").length;
+  assert.ok(decorated > n * 0.2 && decorated < n * 0.45, `${decorated} of ${n}`);
+});
+
+test("wallStyle: uses every hand", () => {
+  const hands = new Set(Array.from({ length: 200 }, (_, i) => wallStyle(`h${i}`, "hello").hand));
+  assert.equal(hands.size, 5);
+});
+
+test("sizeFor: a short message is written bigger than a long one in the same hand", () => {
+  assert.ok(sizeFor("caveat", 3) > sizeFor("caveat", 100));
+  assert.ok(sizeFor("salt", 3) > sizeFor("salt", 100));
+  assert.ok(sizeFor("salt", 50) < sizeFor("caveat", 50));
+});
+
+test("inkFor: known colours map to their ink, anything else is black", () => {
+  assert.equal(inkFor("blue"), "var(--ink-blue)");
+  assert.equal(inkFor("orange"), "var(--ink-yellow)");
+  assert.equal(inkFor(""), "var(--ink-yellow)");
+});
