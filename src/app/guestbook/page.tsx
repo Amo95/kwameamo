@@ -3,6 +3,8 @@ import StickyNote from "@/components/StickyNote";
 import WallWriting from "@/components/WallWriting";
 import AddNoteButton from "@/components/AddNoteButton";
 import BoardIndex from "@/components/BoardIndex";
+import PaintWall from "@/components/PaintWall";
+import { readPaint } from "@/lib/wall-data";
 import { emptyWallText } from "@/lib/boards";
 import { getNotes } from "./actions";
 
@@ -14,6 +16,7 @@ export const metadata: Metadata = {
 export default async function GuestbookPage({ searchParams }: { searchParams: Promise<{ board?: string | string[] }> }) {
   // `shown` counts the notes visitors see; the owner's hidden notes still hold their place on the boards.
   const { notes, board, boards, shown: total } = await getNotes((await searchParams).board);
+  const paint = await readPaint(board, false);
   const empty = emptyWallText(notes.length, total);
   const reactions =notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
 
@@ -53,8 +56,8 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
         </div>
 
         {/* The wall: wider than the page column, up to 1280px, so it fills the screen. Messages wrap like words on a
-            line, each in its own hand; my note stays first. */}
-        <div className="relative left-1/2 w-[min(1280px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[var(--wall)]">
+            line, each in its own hand; my note stays first. The board's paint sits under the writing. */}
+        <PaintWall board={board} pieces={paint.pieces} ready={paint.ready}>
           <div className="flex flex-wrap items-center justify-center gap-x-[18px] gap-y-4 px-3.5 py-6 sm:gap-x-[30px] sm:gap-y-3.5 sm:px-8 sm:py-10">
             <WallWriting
               pinned
@@ -67,7 +70,7 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
             ))}
           </div>
           <BoardIndex board={board} boards={boards} />
-        </div>
+        </PaintWall>
         {empty && <p className="text-center text-[14px] text-muted sm:text-[15px]">{empty}</p>}
       </section>
 

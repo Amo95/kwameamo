@@ -57,26 +57,38 @@ export function checkPiece(input: unknown, boards: number): { piece: PaintPiece 
   return { piece: { id, board: board as number, strokes: checked } };
 }
 
-// A small seeded random generator (mulberry32) over a string hash, so a dot pattern depends only on where it is.
-function random(seed: string): () => number {
-  let a = 0;
-  for (const c of seed) a = (Math.imul(a, 31) + c.charCodeAt(0)) | 0;
-  return () => {
+/** A stroke's spray seed: a hash of the piece id and stroke number, worked out once per stroke. */
+export function strokeSeed(pieceId: string, stroke: number): number {
+  let h = stroke + 1;
+  for (let i = 0; i < pieceId.length; i++) h = (Math.imul(h, 31) + pieceId.charCodeAt(i)) | 0;
+  return h;
+}
+
+/**
+ * Calls `dot(x, y, size, alpha)` for each square in one puff of spray, in paint units. A small seeded generator
+ * (mulberry32) over the stroke's seed and the point number, so the same puff always lands the same way, with no
+ * allocation per dot (a heavy board draws hundreds of thousands).
+ */
+export function eachSprayDot(seed: number, point: number, x: number, y: number, dot: (x: number, y: number, size: number, alpha: number) => void) {
+  let a = (Math.imul(seed, 0x9e3779b1) ^ point) | 0;
+  const r = () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** One puff of spray: [x, y, size, alpha] squares in paint units, the same for the same piece, stroke and point. */
-export function sprayDots(pieceId: string, stroke: number, point: number, x: number, y: number): [number, number, number, number][] {
-  const r = random(`${pieceId}:${stroke}:${point}`);
-  return Array.from({ length: DOTS_PER_PUFF }, () => {
+  for (let i = 0; i < DOTS_PER_PUFF; i++) {
     const angle = r() * Math.PI * 2;
     const distance = Math.sqrt(r()) * SPRAY_RADIUS;
-    return [x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 1.5 + r() * 2.5, 0.15 + r() * 0.25];
-  });
+    dot(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 1.5 + r() * 2.5, 0.15 + r() * 0.25);
+  }
+}
+
+/** One puff of spray as [x, y, size, alpha] squares: the same for the same piece, stroke and point. */
+export function sprayDots(pieceId: string, stroke: number, point: number, x: number, y: number): [number, number, number, number][] {
+  const dots: [number, number, number, number][] = [];
+  eachSprayDot(strokeSeed(pieceId, stroke), point, x, y, (dx, dy, size, alpha) => dots.push([dx, dy, size, alpha]));
+  return dots;
 }
 
 /** The newest pieces that fit the Wall's load budget, returned oldest first so the newest is drawn on top. */
