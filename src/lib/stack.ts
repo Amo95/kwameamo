@@ -11,6 +11,14 @@ export function rotate<T>(items: T[], by: 1 | -1): T[] {
 }
 
 /**
+ * Whether the card at place `at` (0 is the top) loads its photo: the three shown and the next one, plus the card at
+ * the back, so a thrown card keeps its photo and Previous never brings up a blank card.
+ */
+export function loadsPhoto(at: number, count: number): boolean {
+  return at <= 3 || at === count - 1;
+}
+
+/**
  * What a released drag does. Past 70px, or a quick flick past 20px the same way, the card is thrown: left shows the
  * next card, right the previous one. Anything else springs back.
  */

@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rotate, swipeOutcome } from "./stack.ts";
+import { loadsPhoto, rotate, swipeOutcome } from "./stack.ts";
+
+test("loadsPhoto: the three shown, the next one, and the card Previous brings up", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((at) => loadsPhoto(at, 7)), [true, true, true, true, false, false, true]);
+});
+test("loadsPhoto: a thrown card keeps its photo at the back", () => assert.equal(loadsPhoto(4, 5), true));
 
 test("rotate: next sends the top card to the back", () => assert.deepEqual(rotate(["a", "b", "c"], 1), ["b", "c", "a"]));
 test("rotate: previous brings the back card to the top", () => assert.deepEqual(rotate(["a", "b", "c"], -1), ["c", "a", "b"]));

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { hand } from "@/lib/hand-font";
-import { rotate, swipeOutcome } from "@/lib/stack";
+import { loadsPhoto, rotate, swipeOutcome } from "@/lib/stack";
 
 export type StackItem = { photo: string; title: string; subtitle: string };
 
@@ -30,16 +30,18 @@ export default function PhotoStack({ label, items }: { label: string; items: Sta
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const many = items.length > 1;
-  const show = (by: 1 | -1) => {
-    setOrder((o) => rotate(o, by));
-    setMoved(true);
-  };
   // The top card's own offset from a drag or a throw, on top of its place in the stack.
   const offset = (transform: string, animate: boolean) => {
     const el = top.current;
     if (!el) return;
     el.style.transition = animate ? "" : "none";
     el.style.transform = transform;
+  };
+  // Every reorder first lets go of the top card's offset, so no card keeps one once it's no longer on top.
+  const show = (by: 1 | -1) => {
+    offset("", true);
+    setOrder((o) => rotate(o, by));
+    setMoved(true);
   };
 
   function next() {
@@ -48,14 +50,12 @@ export default function PhotoStack({ label, items }: { label: string; items: Sta
     busy.current = true;
     offset("translateX(-130%) rotate(-14deg)", true);
     timer.current = setTimeout(() => {
-      offset("", true);
       show(1);
       busy.current = false;
     }, THROW_MS);
   }
   function prev() {
     if (!many || busy.current) return;
-    offset("", true);
     show(-1);
   }
 
@@ -82,8 +82,8 @@ export default function PhotoStack({ label, items }: { label: string; items: Sta
     // A finger that stopped before lifting isn't a flick.
     const outcome = cancelled ? "stay" : swipeOutcome(d.dx, e.timeStamp - d.t > 100 ? 0 : d.v);
     if (outcome === "next") return next();
+    if (outcome === "prev") return show(-1);
     offset("", true);
-    if (outcome === "prev") show(-1);
   }
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "ArrowRight") next();
@@ -122,8 +122,7 @@ export default function PhotoStack({ label, items }: { label: string; items: Sta
               style={{ zIndex: items.length - at, translate: place.translate, rotate: place.rotate, opacity: at < BEHIND.length ? 1 : 0 }}
               className={`absolute inset-0 bottom-3 right-4 overflow-hidden rounded-[22px] bg-panel shadow-[0_12px_30px_rgba(0,0,0,0.18)] transition-[transform,translate,rotate,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${at === 0 && many ? "cursor-grab active:cursor-grabbing" : "pointer-events-none"}`}
             >
-              {/* Only the cards that can be seen, and the next one, load their photo. */}
-              {at <= BEHIND.length && (
+              {loadsPhoto(at, items.length) && (
                 <Image src={item.photo} alt="" fill sizes="(max-width: 640px) 80vw, 340px" draggable={false} className="object-cover" />
               )}
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-4 pb-3.5 pt-12 text-white">
