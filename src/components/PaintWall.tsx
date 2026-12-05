@@ -17,6 +17,7 @@ import { addPaint } from "@/app/guestbook/actions";
 import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
 import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
+import { canvasRatio } from "@/lib/wall-zoom";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
 const SPRAY_EVERY_MS = 16;
@@ -38,7 +39,7 @@ const noSubscribe = () => () => {};
  */
 export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const width = canvas.clientWidth;
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = canvasRatio(width, canvas.clientHeight, window.devicePixelRatio || 1);
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(canvas.clientHeight * ratio);
   const ctx = canvas.getContext("2d");
