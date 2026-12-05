@@ -15,7 +15,10 @@ export function SprayIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-const TOOLS: { tool: Tool; label: string; icon: React.ReactNode }[] = [
+/** What the pointer does on the paint area: paint with a tool, or move along the wall (touch screens only). */
+export type PaintMode = Tool | "move";
+
+const TOOLS: { tool: PaintMode; label: string; icon: React.ReactNode }[] = [
   { tool: "spray", label: "Spray", icon: <SprayIcon /> },
   {
     tool: "pen",
@@ -26,18 +29,30 @@ const TOOLS: { tool: Tool; label: string; icon: React.ReactNode }[] = [
       </svg>
     ),
   },
+  {
+    tool: "move",
+    label: "Move",
+    icon: (
+      <svg {...ICON} aria-hidden="true">
+        <path d="M18 11V6a2 2 0 00-4 0M14 10V4a2 2 0 00-4 0v2M10 10.5V6a2 2 0 00-4 0v8" />
+        <path d="M18 8a2 2 0 114 0v6a8 8 0 01-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 012.8-2.8L7 15" />
+      </svg>
+    ),
+  },
 ];
 
-const BUTTON = "grid h-10 min-w-[38px] place-items-center rounded-full px-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-panel disabled:opacity-40 disabled:hover:bg-transparent sm:h-11 sm:min-w-11 sm:px-3";
+const BUTTON = "grid h-10 min-w-[34px] place-items-center rounded-full px-1 text-[13px] font-medium text-foreground transition-colors hover:bg-panel disabled:opacity-40 disabled:hover:bg-transparent sm:h-11 sm:min-w-11 sm:px-3";
+// Move is only for touch screens, where a finger on the paint area can't also scroll; a mouse scrolls with its wheel.
+const MOVE_BUTTON = BUTTON.replace(/^grid /, "hidden pointer-coarse:grid ");
 
 type Props = {
-  tool: Tool;
+  tool: PaintMode;
   ink: string;
   canUndo: boolean;
   saving: boolean;
   full: boolean;
   error: string;
-  onTool: (tool: Tool) => void;
+  onTool: (tool: PaintMode) => void;
   onInk: (ink: string) => void;
   onUndo: () => void;
   onCancel: () => void;
@@ -64,7 +79,7 @@ export default function PaintToolbar({ tool, ink, canUndo, saving, full, error, 
       <div
         role="toolbar"
         aria-label="Paint"
-        className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full bg-background p-1 shadow-[0_6px_24px_rgba(0,0,0,0.16)] ring-1 ring-black/10 dark:ring-white/15 sm:gap-1.5 sm:p-1.5"
+        className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-full max-[374px]:rounded-[26px] bg-background p-1 shadow-[0_6px_24px_rgba(0,0,0,0.16)] ring-1 ring-black/10 dark:ring-white/15 sm:gap-1.5 sm:p-1.5"
       >
         {TOOLS.map((t) => (
           <button
@@ -75,12 +90,12 @@ export default function PaintToolbar({ tool, ink, canUndo, saving, full, error, 
             aria-label={t.label}
             title={t.label}
             onClick={() => onTool(t.tool)}
-            className={`${BUTTON} ${t.tool === tool ? "bg-panel shadow-[inset_0_0_0_1.5px_currentColor]" : ""}`}
+            className={`${t.tool === "move" ? MOVE_BUTTON : BUTTON} ${t.tool === tool ? "bg-panel shadow-[inset_0_0_0_1.5px_currentColor]" : ""}`}
           >
             {t.icon}
           </button>
         ))}
-        <span aria-hidden="true" className="mx-0.5 h-6 w-px bg-border dark:bg-white/15" />
+        <span aria-hidden="true" className="mx-1 h-6 w-px sm:mx-0.5 bg-border dark:bg-white/15" />
         <div role="radiogroup" aria-label="Ink" className="flex items-center sm:gap-1.5">
           {NOTE_COLOURS.map((c) => (
             <label key={c} className="relative grid h-10 w-[22px] cursor-pointer place-items-center sm:h-11 sm:w-8">
@@ -101,7 +116,9 @@ export default function PaintToolbar({ tool, ink, canUndo, saving, full, error, 
             </label>
           ))}
         </div>
-        <span aria-hidden="true" className="mx-0.5 h-6 w-px bg-border dark:bg-white/15" />
+        {/* Under 375px the toolbar no longer fits one row: Undo, Cancel and Done go on a second. */}
+        <span aria-hidden="true" className="hidden basis-full max-[374px]:block" />
+        <span aria-hidden="true" className="mx-0.5 h-6 w-px bg-border max-[374px]:hidden dark:bg-white/15" />
         <button type="button" onClick={onUndo} disabled={!canUndo || saving} aria-label="Undo" title="Undo" className={BUTTON}>
           <svg {...ICON} className="sm:hidden" aria-hidden="true">
             <path d="M9 14L4 9l5-5" />

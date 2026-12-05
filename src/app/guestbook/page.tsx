@@ -62,7 +62,7 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
         {/* The wall: wider than the page column, up to 1280px, so it fills the screen. Messages wrap like words on a
             line, each in its own hand; my note stays first. The board's paint sits under the writing. The board is
             laid out the same on every screen, so nothing inside it may change with the screen's width. */}
-        <PaintWall key={board} board={board} pieces={paint.pieces} ready={paint.ready}>
+        <PaintWall key={board} board={board} notes={notes.length} pieces={paint.pieces} ready={paint.ready}>
           <div className="flex flex-wrap items-center justify-center gap-x-[30px] gap-y-3.5 px-8 py-10">
             <WallWriting
               pinned

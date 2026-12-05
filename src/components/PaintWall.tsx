@@ -20,6 +20,11 @@ import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
 const SPRAY_EVERY_MS = 16;
+
+// Set when a visitor adds a note (AddNoteModal fires "wall:note-added"), so the wall scrolls to it once it arrives:
+// kept outside the component, since adding from an older board moves to the newest one and mounts a new wall.
+let newNote = false;
+if (typeof window !== "undefined") window.addEventListener("wall:note-added", () => (newNote = true));
 // A small spray can with its nozzle (top left) as the hot spot; touch shows no cursor.
 const SPRAY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"><rect x="13" y="12" width="10" height="17" rx="2.5" fill="#fff"/><path d="M15.5 12V8h5v4M14 6h3"/></g><g fill="#1c1c1c"><circle cx="9" cy="5" r="1"/><circle cx="6" cy="3" r="1"/><circle cx="5" cy="7" r="1"/><circle cx="3" cy="4" r="1"/></g></svg>',
@@ -49,7 +54,20 @@ type Piece = { id: string; strokes: Stroke[] };
  * paint area that takes the pointer, and a toolbar. Saved paint is drawn once, then again only when the wall changes
  * size or the theme changes.
  */
-export default function PaintWall({ board, pieces, ready, children }: { board: number; pieces: PaintPiece[]; ready: boolean; children: ReactNode }) {
+export default function PaintWall({
+  board,
+  notes,
+  pieces,
+  ready,
+  children,
+}: {
+  board: number;
+  /** How many real notes are on this board: when it grows after a visitor adds one, the wall scrolls to it. */
+  notes: number;
+  pieces: PaintPiece[];
+  ready: boolean;
+  children: ReactNode;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wallRef = useRef<HTMLDivElement>(null);
   const paintButton = useRef<HTMLButtonElement>(null);
@@ -60,7 +78,9 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
 
   const piece = useRef<Piece>({ id: "", strokes: [] });
   const [painting, setPainting] = useState(false);
+  // The last of Pen or Spray picked, so switching to Move and back keeps it.
   const [tool, setTool] = useState<Tool>("spray");
+  const [moving, setMoving] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
   const [undone, setUndone] = useState(0);
@@ -167,6 +187,22 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
   }, [painting, saving, leave]);
 
   // Back to the Paint button after leaving, for keyboard users.
+  // The newest note is last on the board: bring it into the middle of the wall, sideways only, never the page.
+  const seen = useRef(-1);
+  useEffect(() => {
+    const grew = notes > seen.current;
+    seen.current = notes;
+    const wall = wallRef.current;
+    if (!grew || !newNote || !wall) return;
+    newNote = false;
+    const last = [...wall.querySelectorAll("article")].at(-1);
+    if (!last || wall.scrollWidth <= wall.clientWidth) return;
+    const a = last.getBoundingClientRect();
+    const w = wall.getBoundingClientRect();
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    wall.scrollTo({ left: wall.scrollLeft + a.left - w.left - (w.width - a.width) / 2, behavior: smooth ? "smooth" : "auto" });
+  }, [notes]);
+
   const wasPainting = useRef(false);
   useEffect(() => {
     if (painting) wasPainting.current = true;
@@ -198,6 +234,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
           <PaintLayer
             piece={piece}
             tool={tool}
+            moving={moving}
             ink={ink}
             saving={saving}
             undone={undone}
@@ -229,13 +266,16 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
             </button>
             {painting && (
               <PaintToolbar
-                tool={tool}
+                tool={moving ? "move" : tool}
                 ink={ink}
                 canUndo={strokes > 0}
                 saving={saving}
                 full={full}
                 error={error}
-                onTool={setTool}
+                onTool={(mode) => {
+                  setMoving(mode === "move");
+                  if (mode !== "move") setTool(mode);
+                }}
                 onInk={setInk}
                 onUndo={undo}
                 onCancel={leave}
@@ -258,6 +298,7 @@ type Live = { stroke: Stroke; index: number; pointerId: number; x: number; y: nu
 function PaintLayer({
   piece,
   tool,
+  moving,
   ink,
   saving,
   undone,
@@ -266,6 +307,8 @@ function PaintLayer({
 }: {
   piece: RefObject<Piece>;
   tool: Tool;
+  /** Move: the finger scrolls the wall and the page instead of painting. */
+  moving: boolean;
   ink: string;
   saving: boolean;
   undone: number;
@@ -339,7 +382,7 @@ function PaintLayer({
   };
 
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (moving || saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const list = piece.current.strokes;
     if (list.length >= MAX_STROKES || pointCount(list) >= MAX_POINTS) {
       onFull();
@@ -391,8 +434,11 @@ function PaintLayer({
       onPointerCancel={up}
       onLostPointerCapture={up}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ cursor: tool === "spray" ? SPRAY_CURSOR : "crosshair" }}
-      className={`absolute inset-0 z-10 h-full w-full touch-none select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
+      style={{
+        cursor: moving ? "grab" : tool === "spray" ? SPRAY_CURSOR : "crosshair",
+        touchAction: moving ? "pan-x pan-y" : "none",
+      }}
+      className={`absolute inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
     />
   );
 }
