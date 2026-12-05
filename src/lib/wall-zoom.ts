@@ -2,7 +2,7 @@
 // between the fingers stays put, and how sharp a canvas may be before a phone refuses it. No Next or browser imports.
 
 /** The board never shows bigger than this, so zooming is for reaching tight spots, not for reading. */
-export const MAX_BOARD_SCALE = 1.5;
+export const MAX_BOARD_SCALE = 3;
 /** A touch this short and still is a stray one, not the start of a pinch. */
 export const STRAY_MS = 300;
 /** Phones refuse canvases much bigger than this many pixels. */

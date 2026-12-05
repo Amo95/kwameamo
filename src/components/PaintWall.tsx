@@ -35,15 +35,15 @@ const SPRAY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 const noSubscribe = () => () => {};
 
 /**
- * Sizes a canvas to its CSS size and the screen's pixel ratio, scaled so drawing happens in paint units: 1000 across
- * the width, and the same unit down.
+ * Sizes a canvas to the CSS size of `like` (itself by default) and the screen's pixel ratio, scaled so drawing happens
+ * in paint units: 1000 across the width, and the same unit down.
  */
-export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
-  const width = canvas.clientWidth;
-  const ratio = canvasRatio(width, canvas.clientHeight, window.devicePixelRatio || 1);
+export function fitCanvas(canvas: HTMLCanvasElement, like: HTMLElement = canvas): CanvasRenderingContext2D | null {
+  const width = like.clientWidth;
+  const ratio = canvasRatio(width, like.clientHeight, window.devicePixelRatio || 1);
   // Rounded down, so the canvas never passes the pixel cap.
   canvas.width = Math.floor(width * ratio);
-  canvas.height = Math.floor(canvas.clientHeight * ratio);
+  canvas.height = Math.floor(like.clientHeight * ratio);
   const ctx = canvas.getContext("2d");
   const scale = (width / PAINT_W) * ratio;
   ctx?.setTransform(scale, 0, 0, scale, 0, 0);
@@ -51,6 +51,11 @@ export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D |
 }
 
 type Piece = { id: string; strokes: Stroke[] };
+
+/** The board's scale at fit (--wall-scale, set in the page head). */
+function fitScale(): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--wall-scale")) || 1;
+}
 
 /** The screen's middle, kept inside the wall: the point a zoom-out holds still. */
 function middle(wall: HTMLElement): Point {
@@ -80,6 +85,7 @@ export default function PaintWall({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wallRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const paintButton = useRef<HTMLButtonElement>(null);
   // The toolbar and Paint button are portalled to <body>: the wall sits inside transformed parents, which would pin
   // `position: fixed` to them instead of the screen.
@@ -92,6 +98,8 @@ export default function PaintWall({
   const [tool, setTool] = useState<Tool>("spray");
   // The pinch zoom over the fit scale: kept in a ref so a pinch doesn't re-render; the state only shows Fit.
   const zoom = useRef(1);
+  // A pinch under way: how far the picture is stretched over that zoom, and the content's height before it.
+  const gesture = useRef<{ k: number; height: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
@@ -110,15 +118,28 @@ export default function PaintWall({
       const inks = themeInks();
       const key = `${canvas.clientWidth}:${canvas.clientHeight}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
       if (key === drawn) return;
+      const first = !drawn;
       drawn = key;
       stop();
-      const ctx = fitCanvas(canvas);
+      // The first draw goes straight on screen. Later ones draw off screen and copy over in one go when done, so the
+      // paint never blinks.
+      const off = first ? canvas : document.createElement("canvas");
+      const ctx = fitCanvas(off, canvas);
       if (!ctx) return;
+      const done = () => {
+        canvas.width = off.width;
+        canvas.height = off.height;
+        const shown = canvas.getContext("2d");
+        shown?.setTransform(1, 0, 0, 1, 0, 0);
+        // drawImage throws on an empty canvas, as when the wall is hidden.
+        if (off.width && off.height) shown?.drawImage(off, 0, 0);
+      };
       // A few pieces per frame, so a heavy board never freezes a phone's taps or scrolling.
       stop = drawInFrames(pieces, (p) => drawPiece(ctx, p, inks), {
         now: () => performance.now(),
         nextFrame: (f) => requestAnimationFrame(f),
         budgetMs: 8,
+        done: first ? undefined : done,
       });
     };
     draw();
@@ -160,14 +181,13 @@ export default function PaintWall({
     const wall = wallRef.current;
     const board = boardRef.current;
     if (!wall || !board) return;
-    const fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--wall-scale")) || 1;
+    const fit = fitScale();
     const next = clampZoom(target, fit);
-    const rect = wall.getBoundingClientRect();
-    // A plain number while zoomed, as iOS may refuse calc() in zoom; at fit, the variable, so the board follows the
-    // screen's size again.
-    board.style.zoom = next > 1 ? String(fit * next) : BOARD_STYLE.zoom;
+    // Read before the zoom changes, and only when scrolling, so a plain zoom lays the board out once.
+    let s: { scrollLeft: number; scrollY: number } | undefined;
     if (from && to) {
-      const s = pinchScroll({
+      const rect = wall.getBoundingClientRect();
+      s = pinchScroll({
         scrollLeft: wall.scrollLeft,
         scrollY: window.scrollY,
         wallLeft: rect.left,
@@ -176,6 +196,11 @@ export default function PaintWall({
         from,
         to,
       });
+    }
+    // A plain number while zoomed, as iOS may refuse calc() in zoom; at fit, the variable, so the board follows the
+    // screen's size again.
+    board.style.zoom = next > 1 ? String(fit * next) : BOARD_STYLE.zoom;
+    if (s) {
       wall.scrollLeft = s.scrollLeft;
       window.scrollTo({ top: s.scrollY, behavior: "instant" });
     }
@@ -192,10 +217,60 @@ export default function PaintWall({
     [zoomBoard],
   );
 
+  // While fingers pinch, the wall's picture is stretched, not laid out again: a phone keeps up. The board point between
+  // the fingers stays under them, as with zoomBoard. Changes no zoom and no React state; endPinch applies it.
+  const pinchTo = (from: Point, to: Point, scale: number) => {
+    const wall = wallRef.current;
+    const content = contentRef.current;
+    if (!wall || !content) return;
+    let g = gesture.current;
+    if (!g) {
+      g = gesture.current = { k: 1, height: content.offsetHeight };
+      content.style.transformOrigin = "0 0";
+      content.style.willChange = "transform";
+    }
+    const k = clampZoom(zoom.current * g.k * scale, fitScale()) / zoom.current;
+    const rect = wall.getBoundingClientRect();
+    const s = pinchScroll({
+      scrollLeft: wall.scrollLeft,
+      scrollY: window.scrollY,
+      wallLeft: rect.left,
+      wallTop: rect.top,
+      ratio: k / g.k,
+      from,
+      to,
+    });
+    content.style.transform = `scale(${k})`;
+    // The wall grows with the picture, so the page can scroll to all of it.
+    wall.style.height = `${g.height * k}px`;
+    wall.scrollLeft = s.scrollLeft;
+    window.scrollTo({ top: s.scrollY, behavior: "instant" });
+    g.k = k;
+  };
+
+  // The pinch is over: the stretch goes and the board is laid out once at the zoom it reached. The scroll already fits
+  // it. `show` false sets no React state, so the leave reset can use it from an effect.
+  const endPinch = useCallback(
+    (show: boolean) => {
+      const g = gesture.current;
+      const wall = wallRef.current;
+      const content = contentRef.current;
+      if (!g || !wall || !content) return;
+      gesture.current = null;
+      content.style.transform = "";
+      content.style.transformOrigin = "";
+      content.style.willChange = "";
+      wall.style.height = "";
+      (show ? applyZoom : zoomBoard)(zoom.current * g.k);
+    },
+    [applyZoom, zoomBoard],
+  );
+
   // Zooms all the way out about the screen's middle (kept inside the wall), so the wall stays in view.
   const fit = () => {
     const wall = wallRef.current;
     if (!wall) return;
+    endPinch(true);
     const c = middle(wall);
     applyZoom(1, c, c);
   };
@@ -268,12 +343,13 @@ export default function PaintWall({
   useLayoutEffect(() => {
     const wall = wallRef.current;
     if (painting || !wasPainting.current || !wall) return;
+    endPinch(false);
     const c = middle(wall);
     zoomBoard(1, c, c);
     // A drag while zoomed may have scrolled the page past the wall's top: bring it back into view.
     const top = wall.getBoundingClientRect().top;
     if (top < 0) window.scrollTo({ top: top + window.scrollY - 88, behavior: "instant" });
-  }, [painting, zoomBoard]);
+  }, [painting, zoomBoard, endPinch]);
 
   // Back to the Paint button after leaving, for keyboard users.
   useEffect(() => {
@@ -295,7 +371,7 @@ export default function PaintWall({
       {/* The board is laid out 1280px wide on every screen, so every note and every piece of paint sits in the same
           place everywhere, then shrunk to fit (--wall-scale, set in the page head). The paint sits over it at the
           shrunk size, so pointer positions need no zoom maths. */}
-      <div className="relative w-max">
+      <div ref={contentRef} className="relative w-max">
         {/* Saved paint, under the writing. */}
         <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
         <div ref={boardRef} className="relative" style={BOARD_STYLE}>
@@ -311,7 +387,8 @@ export default function PaintWall({
             undone={undone}
             onStrokes={setStrokes}
             onFull={() => setFull(true)}
-            onPinch={(from, to, scale) => applyZoom(zoom.current * scale, from, to)}
+            onPinch={pinchTo}
+            onPinchEnd={() => endPinch(true)}
           />
         )}
       </div>
@@ -385,6 +462,7 @@ function PaintLayer({
   onStrokes,
   onFull,
   onPinch,
+  onPinchEnd,
 }: {
   piece: RefObject<Piece>;
   tool: Tool;
@@ -395,6 +473,8 @@ function PaintLayer({
   onFull: () => void;
   /** The point between the fingers before and after (client px), and the finger distance now over before. */
   onPinch: (from: Point, to: Point, scale: number) => void;
+  /** The last finger of a pinch lifted, or a fresh touch cleared a stuck pinch: apply the zoom it reached. */
+  onPinchEnd: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const ctx = useRef<CanvasRenderingContext2D | null>(null);
@@ -479,9 +559,10 @@ function PaintLayer({
     redraw();
   };
 
-  // The pinch is over: fit the canvas to the board's new size.
+  // The pinch is over: apply its zoom, then fit the canvas to the board's new size.
   const unpinch = () => {
     pinching.current = false;
+    onPinchEnd();
     redraw();
   };
 

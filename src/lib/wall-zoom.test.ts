@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { canvasRatio, clampZoom, MAX_CANVAS_PIXELS, pinchScroll } from "./wall-zoom.ts";
 
 test("clampZoom keeps the zoom between 1 and the most the board may grow", () => {
-  assert.ok(Math.abs(clampZoom(5, 0.55) - 1.5 / 0.55) < 1e-9);
+  assert.ok(Math.abs(clampZoom(9, 0.55) - 3 / 0.55) < 1e-9);
   assert.equal(clampZoom(0.5, 0.55), 1);
-  assert.equal(clampZoom(2, 1), 1.5);
-  assert.equal(clampZoom(3, 1.5), 1);
+  assert.equal(clampZoom(4, 1), 3);
+  assert.equal(clampZoom(3, 3), 1);
 });
 
 test("pinchScroll with no zoom follows the fingers", () => {
