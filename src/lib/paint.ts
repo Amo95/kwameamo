@@ -1,10 +1,14 @@
 // Paint on the Wall: what a piece is, the limits the server holds it to, and the spray pattern every screen draws the
-// same way. A board's paint area is 16:10, as wide as the wall, at its top; paint is stored in its own whole-number
-// units so it lands in the same place on every screen. No Next or browser imports, so it can be unit tested.
+// same way. The paint area is the whole board, laid out the same on every screen. Paint is stored in whole-number units,
+// 1000 across the board's width, and y uses the same unit from the board's top, so it lands in the same place
+// everywhere. No Next or browser imports, so it can be unit tested.
 import { NOTE_COLOURS } from "./wall-style.ts";
 
 export const PAINT_W = 1000;
+/** The board's least height in paint units: 16 by 10, the whole paint area before it grew to the board. */
 export const PAINT_H = 625;
+/** How far down paint can reach: 2048px on a 1280px board, taller than a full board. */
+export const MAX_Y = 1600;
 export const MAX_STROKES = 80;
 /** Points (x, y pairs) in one piece: about a minute of spraying. */
 export const MAX_POINTS = 4000;
@@ -26,6 +30,13 @@ export function pointCount(strokes: Stroke[]): number {
   return strokes.reduce((n, s) => n + s.points.length / 2, 0);
 }
 
+/** How tall a piece is in paint units: its lowest point, but never less than the old 16 by 10 box. */
+export function pieceHeight(piece: PaintPiece): number {
+  let low = PAINT_H;
+  for (const s of piece.strokes) for (let i = 1; i < s.points.length; i += 2) low = Math.max(low, s.points[i]);
+  return low;
+}
+
 function checkStroke(s: unknown): Stroke | null {
   if (!s || typeof s !== "object") return null;
   const { tool, ink, points } = s as Record<string, unknown>;
@@ -34,7 +45,7 @@ function checkStroke(s: unknown): Stroke | null {
   if (!Array.isArray(points) || points.length < 2 || points.length % 2 || points.length > MAX_POINTS * 2) return null;
   for (let i = 0; i < points.length; i++) {
     const v = points[i];
-    if (!Number.isInteger(v) || v < 0 || v > (i % 2 ? PAINT_H : PAINT_W)) return null;
+    if (!Number.isInteger(v) || v < 0 || v > (i % 2 ? MAX_Y : PAINT_W)) return null;
   }
   return { tool, ink, points: points as number[] };
 }

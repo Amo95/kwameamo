@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LOAD_PIECES, SPRAY_RADIUS, checkPiece, drawInFrames, mergeOldestFirst, saveResult, sprayDots, withinBudget } from "./paint.ts";
+import { LOAD_PIECES, MAX_Y, PAINT_H, SPRAY_RADIUS, checkPiece, pieceHeight, drawInFrames, mergeOldestFirst, saveResult, sprayDots, withinBudget } from "./paint.ts";
 
 const ID = "3f1c2b9a-8d7e-4c6b-9a5f-1e2d3c4b5a69";
 const ok = { id: ID, board: 1, strokes: [{ tool: "spray", ink: "pink", points: [10, 20, 30, 40] }] };
@@ -19,7 +19,7 @@ test("checkPiece: refuses anything malformed or out of range", () => {
     { ...ok, strokes: [{ ...ok.strokes[0], points: [1.5, 2] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [-1, 2] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [1001, 2] }] },
-    { ...ok, strokes: [{ ...ok.strokes[0], points: [1, 626] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [1, 1601] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [NaN, 2] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [] }] },
     { ...ok, strokes: Array.from({ length: 81 }, () => ok.strokes[0]) },
@@ -90,3 +90,20 @@ test("drawInFrames: a cancelled draw draws nothing more", () => {
   assert.deepEqual(drawn, [1]);
 });
 
+
+test("checkPiece: paint reaches down the whole board, to MAX_Y", () => {
+  const low = { ...ok, strokes: [{ ...ok.strokes[0], points: [10, MAX_Y] }] };
+  assert.deepEqual(checkPiece(low, 1), { piece: low });
+  assert.deepEqual(checkPiece({ ...ok, strokes: [{ ...ok.strokes[0], points: [10, MAX_Y + 1] }] }, 1), { error: "That paint couldn't be saved." });
+});
+
+test("checkPiece: paint from the old 16 by 10 box still passes", () => {
+  const old = { ...ok, strokes: [{ ...ok.strokes[0], points: [1000, 625, 0, 0] }] };
+  assert.deepEqual(checkPiece(old, 1), { piece: old });
+});
+
+test("pieceHeight: the piece's lowest point, but never less than the old box", () => {
+  const at = (y: number) => ({ id: ID, strokes: [{ tool: "pen" as const, ink: "pink", points: [5, 10, 5, y] }] });
+  assert.equal(pieceHeight(at(300)), PAINT_H);
+  assert.equal(pieceHeight(at(1400)), 1400);
+});
