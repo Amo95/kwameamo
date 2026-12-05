@@ -98,8 +98,9 @@ export default function PaintWall({
   const [tool, setTool] = useState<Tool>("spray");
   // The pinch zoom over the fit scale: kept in a ref so a pinch doesn't re-render; the state only shows Fit.
   const zoom = useRef(1);
-  // A pinch under way: how far the picture is stretched over that zoom, and the content's height before it.
-  const gesture = useRef<{ k: number; height: number } | null>(null);
+  // A pinch under way: how far the picture is stretched over that zoom, the content's height before it, and the exact
+  // wall and page scroll it wants.
+  const gesture = useRef<{ k: number; height: number; left: number; top: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
@@ -228,17 +229,22 @@ export default function PaintWall({
     if (!wall || !content) return;
     let g = gesture.current;
     if (!g) {
-      g = gesture.current = { k: 1, height: content.offsetHeight };
+      g = gesture.current = { k: 1, height: content.offsetHeight, left: wall.scrollLeft, top: window.scrollY };
       content.style.transformOrigin = "0 0";
       content.style.willChange = "transform";
     }
+    // The browser rounds scroll positions to device pixels: work from the exact ones, so the rounding never adds up.
+    // Far off means the browser stopped the scroll at an edge: take its value then.
+    if (Math.abs(wall.scrollLeft - g.left) > 1) g.left = wall.scrollLeft;
+    if (Math.abs(window.scrollY - g.top) > 1) g.top = window.scrollY;
     const k = clampZoom(zoom.current * g.k * scale, fitScale()) / zoom.current;
     const rect = wall.getBoundingClientRect();
     const s = pinchScroll({
-      scrollLeft: wall.scrollLeft,
-      scrollY: window.scrollY,
+      scrollLeft: g.left,
+      scrollY: g.top,
       wallLeft: rect.left,
-      wallTop: rect.top,
+      // Where the wall's top would be at the exact page scroll.
+      wallTop: rect.top + window.scrollY - g.top,
       ratio: k / g.k,
       from,
       to,
@@ -249,6 +255,8 @@ export default function PaintWall({
     wall.scrollLeft = s.scrollLeft;
     window.scrollTo({ top: s.scrollY, behavior: "instant" });
     g.k = k;
+    g.left = s.scrollLeft;
+    g.top = s.scrollY;
   };
 
   // The pinch is over: the stretch goes and the board is laid out once at the zoom it reached. The scroll already fits
