@@ -488,8 +488,9 @@ function PaintLayer({
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (saving) return;
     if (e.pointerType === "touch") {
-      // The first finger of a fresh touch: forget any finger whose lift was lost.
+      // The first finger of a fresh touch: forget any finger whose lift was lost, and end its stroke (kept as paint).
       if (e.isPrimary) {
+        if (live.current) end();
         touches.current.clear();
         if (pinching.current) unpinch();
       }
