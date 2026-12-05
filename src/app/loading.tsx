@@ -29,7 +29,7 @@ export default function HomeLoading() {
       {/* Hero */}
       <div className="relative">
         <Skeleton className="absolute left-0 top-0 h-[76px] w-[84px] -rotate-6 rounded-sm sm:left-2 sm:h-[84px] sm:w-[104px]" />
-        <div className="pt-[92px] sm:pt-[72px]">
+        <div className="pt-[62px] sm:pt-[72px]">
           <div className="flex h-[33px] items-center justify-center sm:h-[39px]">
             <Skeleton className="h-5 w-16" />
           </div>
@@ -53,16 +53,23 @@ export default function HomeLoading() {
         </div>
         <div className="mt-2 flex flex-col items-center gap-2 py-1">
           <Skeleton className="h-4 w-80 max-w-full" />
-          <Skeleton className="h-4 w-24 sm:hidden" />
+          <Skeleton className="h-4 w-24 min-[428px]:hidden" />
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <div className="mt-4 flex flex-col items-center gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-4 sm:gap-y-2">
           <Skeleton className="h-7 w-48 rounded-full" />
-          <Skeleton className="my-[2.5px] h-4 w-10" />
-          <Skeleton className="my-[2.5px] h-4 w-12" />
-          <Skeleton className="my-[2.5px] h-4 w-14" />
+          <span className="flex gap-x-[18px] sm:gap-x-4">
+            <Skeleton className="my-[2.5px] h-4 w-10" />
+            <Skeleton className="my-[2.5px] h-4 w-12" />
+            <Skeleton className="my-[2.5px] h-4 w-14" />
+          </span>
         </div>
-        {/* The collage: the three pieces that are always there, offset and tilted like the real ones. */}
-        <div className="-mx-4 mt-6 overflow-hidden px-4 pb-10 pt-4 sm:-mx-6 sm:px-6 min-[900px]:mx-0 min-[900px]:px-0">
+        {/* The collage: the three pieces that are always there, placed like the real ones. A pile on phones. */}
+        <div className="relative mx-auto mt-[22px] h-[208px] max-w-[330px] sm:hidden">
+          <Skeleton className="absolute left-0 top-[14px] h-[113px] w-[min(188px,60%)] -rotate-[2.5deg] rounded-[14px]" />
+          <Skeleton className="absolute right-0 top-0 h-[94px] w-[min(150px,45%)] rotate-2 rounded-[14px]" />
+          <Skeleton className="absolute left-[17%] top-[120px] h-[80px] w-[min(210px,72%)] -rotate-1 rounded-[14px]" />
+        </div>
+        <div className="mt-6 hidden overflow-hidden pb-10 pt-4 sm:block sm:max-[900px]:-mx-6 sm:max-[900px]:px-6">
           <div className="flex w-max items-start min-[900px]:mx-auto">
             <Skeleton className="h-[113px] w-[214px] shrink-0 translate-y-[22px] -rotate-2 rounded-[14px]" />
             <Skeleton className="-ml-4 h-[94px] w-[196px] shrink-0 rotate-[1.5deg] rounded-[14px]" />
