@@ -40,8 +40,9 @@ const noSubscribe = () => () => {};
 export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const width = canvas.clientWidth;
   const ratio = canvasRatio(width, canvas.clientHeight, window.devicePixelRatio || 1);
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(canvas.clientHeight * ratio);
+  // Rounded down, so the canvas never passes the pixel cap.
+  canvas.width = Math.floor(width * ratio);
+  canvas.height = Math.floor(canvas.clientHeight * ratio);
   const ctx = canvas.getContext("2d");
   const scale = (width / PAINT_W) * ratio;
   ctx?.setTransform(scale, 0, 0, scale, 0, 0);
@@ -172,6 +173,17 @@ export default function PaintWall({
     zoom.current = next;
   }, []);
 
+  // Zooms all the way out about the screen's middle (kept inside the wall), so the wall stays in view.
+  const fit = () => {
+    const r = wallRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const c: Point = [
+      Math.min(Math.max(window.innerWidth / 2, r.left), r.right),
+      Math.min(Math.max(window.innerHeight / 2, r.top), r.bottom),
+    ];
+    applyZoom(1, c, c);
+  };
+
   const leave = useCallback(() => {
     piece.current = { id: "", strokes: [] };
     setPainting(false);
@@ -241,6 +253,9 @@ export default function PaintWall({
     else if (wasPainting.current) {
       zoom.current = 1;
       if (boardRef.current) boardRef.current.style.zoom = BOARD_STYLE.zoom;
+      // A drag while zoomed may have scrolled the page past the wall's top: bring it back into view.
+      const top = wallRef.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0) window.scrollTo({ top: top + window.scrollY - 88, behavior: "instant" });
       paintButton.current?.focus();
     }
   }, [painting]);
@@ -310,7 +325,7 @@ export default function PaintWall({
                 error={error}
                 zoomed={zoomed}
                 onTool={setTool}
-                onFit={() => applyZoom(1)}
+                onFit={fit}
                 onInk={setInk}
                 onUndo={undo}
                 onCancel={leave}
