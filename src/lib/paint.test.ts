@@ -9,6 +9,14 @@ test("checkPiece: a good piece passes", () => {
   assert.deepEqual(checkPiece(ok, 1), { piece: ok });
 });
 
+test("checkPiece: saves points and scale to the tenth and hundredth", () => {
+  const input = { ...ok, strokes: [{ tool: "pen", ink: "pink", points: [10.5000001, 20], scale: 0.25000000001 }] };
+  const res = checkPiece(input, 1);
+  assert.ok("piece" in res);
+  assert.deepEqual(res.piece.strokes[0].points, [10.5, 20]);
+  assert.equal(res.piece.strokes[0].scale, 0.25);
+});
+
 test("checkPiece: refuses anything malformed or out of range", () => {
   const bad = [
     null, "x", { ...ok, id: "nope" }, { ...ok, board: 0 }, { ...ok, board: 2 }, { ...ok, board: "1" },
@@ -16,7 +24,7 @@ test("checkPiece: refuses anything malformed or out of range", () => {
     { ...ok, strokes: [{ ...ok.strokes[0], tool: "brush" }] },
     { ...ok, strokes: [{ ...ok.strokes[0], ink: "orange" }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [1, 2, 3] }] },
-    { ...ok, strokes: [{ ...ok.strokes[0], points: [1.5, 2] }] },
+    { ...ok, strokes: [{ ...ok.strokes[0], points: [1.55, 2] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [-1, 2] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [1001, 2] }] },
     { ...ok, strokes: [{ ...ok.strokes[0], points: [1, 1601] }] },
@@ -106,4 +114,43 @@ test("pieceHeight: the piece's lowest point, but never less than the old box", (
   const at = (y: number) => ({ id: ID, strokes: [{ tool: "pen" as const, ink: "pink", points: [5, 10, 5, y] }] });
   assert.equal(pieceHeight(at(300)), PAINT_H);
   assert.equal(pieceHeight(at(1400)), 1400);
+});
+
+test("checkPiece: keeps a finer scale and tenth points", () => {
+  const fine = { ...ok, strokes: [{ ...ok.strokes[0], scale: 0.25, points: [10.5, 20.1] }] };
+  assert.deepEqual(checkPiece(fine, 1), { piece: fine });
+});
+
+test("checkPiece: refuses a bad scale or hundredth points", () => {
+  const bad: unknown[] = [0, 0.05, 1.5, -1, "0.5", NaN, 0.123].map((scale) => ({ ...ok, strokes: [{ ...ok.strokes[0], scale }] }));
+  for (const p of [10.55, 10.05]) bad.push({ ...ok, strokes: [{ ...ok.strokes[0], points: [p, 20] }] });
+  for (const input of bad) assert.ok("error" in checkPiece(input, 1), JSON.stringify(input));
+});
+
+test("checkPiece: drops a scale of 1", () => {
+  const r = checkPiece({ ...ok, strokes: [{ ...ok.strokes[0], scale: 1 }] }, 1);
+  assert.deepEqual(r, { piece: ok });
+  assert.ok(!("scale" in (r as { piece: typeof ok }).piece.strokes[0]));
+});
+
+test("sprayDots: scale 1 is today's spray, and a smaller scale shrinks the puff", () => {
+  assert.deepEqual(sprayDots(ID, 0, 5, 100, 100, 1), sprayDots(ID, 0, 5, 100, 100));
+  for (const [x, y] of sprayDots(ID, 0, 5, 100, 100, 0.5)) assert.ok(Math.hypot(x - 100, y - 100) <= SPRAY_RADIUS * 0.5);
+});
+
+test("drawInFrames: calls done once after the last item, and not after a stop", () => {
+  let clock = 0;
+  const frames: (() => void)[] = [];
+  let done = 0;
+  const opts = { now: () => clock, nextFrame: (f: () => void) => frames.push(f), budgetMs: 8, done: () => done++ };
+  drawInFrames([1, 2, 3, 4, 5], () => { clock += 5; }, opts);
+  assert.equal(done, 0);
+  frames.shift()!();
+  assert.equal(done, 0);
+  frames.shift()!();
+  assert.equal(done, 1);
+  const stop = drawInFrames([1, 2, 3], () => { clock += 10; }, opts);
+  stop();
+  frames.shift()?.();
+  assert.equal(done, 1);
 });

@@ -1,6 +1,6 @@
 // Paint on the Wall: what a piece is, the limits the server holds it to, and the spray pattern every screen draws the
-// same way. The paint area is the whole board, laid out the same on every screen. Paint is stored in whole-number units,
-// 1000 across the board's width, and y uses the same unit from the board's top, so it lands in the same place
+// same way. The paint area is the whole board, laid out the same on every screen. Paint is stored in paint units,
+// 1000 across the board's width (tenths allowed, for finer paint), and y uses the same unit from the board's top, so it lands in the same place
 // everywhere. No Next or browser imports, so it can be unit tested.
 import { NOTE_COLOURS } from "./wall-style.ts";
 
@@ -20,7 +20,7 @@ export const PEN_WIDTH = 6;
 const DOTS_PER_PUFF = 10;
 
 export type Tool = "pen" | "spray";
-export type Stroke = { tool: Tool; ink: string; points: number[] };
+export type Stroke = { tool: Tool; ink: string; points: number[]; scale?: number };
 export type PaintPiece = { id: string; strokes: Stroke[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,15 +39,20 @@ export function pieceHeight(piece: PaintPiece): number {
 
 function checkStroke(s: unknown): Stroke | null {
   if (!s || typeof s !== "object") return null;
-  const { tool, ink, points } = s as Record<string, unknown>;
+  const { tool, ink, points, scale } = s as Record<string, unknown>;
   if ((tool !== "pen" && tool !== "spray") || typeof ink !== "string" || !INKS.includes(ink)) return null;
   // Length first, so an oversized array is refused before it is walked.
   if (!Array.isArray(points) || points.length < 2 || points.length % 2 || points.length > MAX_POINTS * 2) return null;
   for (let i = 0; i < points.length; i++) {
     const v = points[i];
-    if (!Number.isInteger(v) || v < 0 || v > (i % 2 ? MAX_Y : PAINT_W)) return null;
+    if (typeof v !== "number" || !(Math.abs(v * 10 - Math.round(v * 10)) < 1e-6) || v < 0 || v > (i % 2 ? MAX_Y : PAINT_W)) return null;
   }
-  return { tool, ink, points: points as number[] };
+  // Saved as small as they need to be: the checks allow a hair of error, the server keeps what it is given.
+  const stroke: Stroke = { tool, ink, points: (points as number[]).map((v) => Math.round(v * 10) / 10) };
+  if (scale === undefined || scale === 1) return stroke;
+  // A finer stroke: a scale from 0.1 up to (not including) 1, in hundredths.
+  if (typeof scale !== "number" || !(scale >= 0.1 && scale < 1) || !(Math.abs(scale * 100 - Math.round(scale * 100)) < 1e-6)) return null;
+  return { ...stroke, scale: Math.round(scale * 100) / 100 };
 }
 
 /** A piece as the server will save it, or why not. Anything but the known fields is dropped. */
@@ -80,7 +85,7 @@ export function strokeSeed(pieceId: string, stroke: number): number {
  * (mulberry32) over the stroke's seed and the point number, so the same puff always lands the same way, with no
  * allocation per dot (a heavy board draws hundreds of thousands).
  */
-export function eachSprayDot(seed: number, point: number, x: number, y: number, dot: (x: number, y: number, size: number, alpha: number) => void) {
+export function eachSprayDot(seed: number, point: number, x: number, y: number, dot: (x: number, y: number, size: number, alpha: number) => void, scale = 1) {
   let a = (Math.imul(seed, 0x9e3779b1) ^ point) | 0;
   const r = () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -90,15 +95,15 @@ export function eachSprayDot(seed: number, point: number, x: number, y: number, 
   };
   for (let i = 0; i < DOTS_PER_PUFF; i++) {
     const angle = r() * Math.PI * 2;
-    const distance = Math.sqrt(r()) * SPRAY_RADIUS;
-    dot(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 1.5 + r() * 2.5, 0.15 + r() * 0.25);
+    const distance = Math.sqrt(r()) * SPRAY_RADIUS * scale;
+    dot(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, (1.5 + r() * 2.5) * scale, 0.15 + r() * 0.25);
   }
 }
 
 /** One puff of spray as [x, y, size, alpha] squares: the same for the same piece, stroke and point. */
-export function sprayDots(pieceId: string, stroke: number, point: number, x: number, y: number): [number, number, number, number][] {
+export function sprayDots(pieceId: string, stroke: number, point: number, x: number, y: number, scale = 1): [number, number, number, number][] {
   const dots: [number, number, number, number][] = [];
-  eachSprayDot(strokeSeed(pieceId, stroke), point, x, y, (dx, dy, size, alpha) => dots.push([dx, dy, size, alpha]));
+  eachSprayDot(strokeSeed(pieceId, stroke), point, x, y, (dx, dy, size, alpha) => dots.push([dx, dy, size, alpha]), scale);
   return dots;
 }
 
@@ -119,13 +124,13 @@ export function saveResult(status: unknown, errorCode: string | undefined): { er
 }
 
 /**
- * Calls `draw` on each item in order, a frame's budget at a time, so a heavy board never freezes a phone: whatever
+ * Calls `draw` on each item in order, a frame's budget at a time (then `done`, once, after the last), so a heavy board never freezes a phone: whatever
  * doesn't fit in this frame waits for the next. Returns a function that stops it.
  */
 export function drawInFrames<T>(
   items: T[],
   draw: (item: T) => void,
-  { now, nextFrame, budgetMs }: { now: () => number; nextFrame: (f: () => void) => void; budgetMs: number },
+  { now, nextFrame, budgetMs, done }: { now: () => number; nextFrame: (f: () => void) => void; budgetMs: number; done?: () => void },
 ): () => void {
   let i = 0;
   let stopped = false;
@@ -134,6 +139,7 @@ export function drawInFrames<T>(
     const start = now();
     while (i < items.length && now() - start < budgetMs) draw(items[i++]);
     if (i < items.length) nextFrame(frame);
+    else done?.();
   };
   frame();
   return () => {
