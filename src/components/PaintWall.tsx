@@ -18,7 +18,7 @@ import { addPaint } from "@/app/guestbook/actions";
 import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
 import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
-import { STRAY_MS, canvasRatio, clampZoom, pinchScroll } from "@/lib/wall-zoom";
+import { STRAY_MS, canvasRatio, clampZoom, pinchScroll, strokeScale } from "@/lib/wall-zoom";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
 const SPRAY_EVERY_MS = 16;
@@ -100,7 +100,7 @@ export default function PaintWall({
   const zoom = useRef(1);
   // A pinch under way: how far the picture is stretched over that zoom, the content's height before it, and the exact
   // wall and page scroll it wants.
-  const gesture = useRef<{ k: number; height: number; left: number; top: number } | null>(null);
+  const gesture = useRef<{ k: number; height: number; left: number; top: number; fit: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
@@ -137,6 +137,11 @@ export default function PaintWall({
         shown?.setTransform(1, 0, 0, 1, 0, 0);
         // drawImage throws on an empty canvas, as when the wall is hidden.
         if (off.width && off.height) shown?.drawImage(off, 0, 0);
+        // iOS caps total canvas memory and frees canvases late: let this one go now.
+        if (off !== canvas) {
+          off.width = 0;
+          off.height = 0;
+        }
       };
       // A few pieces per frame, so a heavy board never freezes a phone's taps or scrolling.
       stop = drawInFrames(pieces, (p) => drawPiece(ctx, p, inks), {
@@ -181,11 +186,11 @@ export default function PaintWall({
   // Zooms the board inside the wall. Given the point between the fingers before and after, scrolls the wall sideways
   // and the page up and down so the board point under it stays under it. Sets no React state, so the leave reset can
   // use it from an effect.
-  const zoomBoard = useCallback((target: number, from?: Point, to?: Point) => {
+  const zoomBoard = useCallback((target: number, from?: Point, to?: Point, fitNow?: number) => {
     const wall = wallRef.current;
     const board = boardRef.current;
     if (!wall || !board) return;
-    const fit = fitScale();
+    const fit = fitNow ?? fitScale();
     const next = clampZoom(target, fit);
     // Read before the zoom changes, and only when scrolling, so a plain zoom lays the board out once.
     let s: { scrollLeft: number; scrollY: number } | undefined;
@@ -213,9 +218,9 @@ export default function PaintWall({
 
   // As zoomBoard, and shows Fit only while zoomed in.
   const applyZoom = useCallback(
-    (target: number, from?: Point, to?: Point) => {
+    (target: number, from?: Point, to?: Point, fitNow?: number) => {
       const was = zoom.current;
-      zoomBoard(target, from, to);
+      zoomBoard(target, from, to, fitNow);
       if (zoom.current > 1 !== was > 1) setZoomed(zoom.current > 1);
     },
     [zoomBoard],
@@ -229,7 +234,7 @@ export default function PaintWall({
     if (!wall || !content) return;
     let g = gesture.current;
     if (!g) {
-      g = gesture.current = { k: 1, height: content.offsetHeight, left: wall.scrollLeft, top: window.scrollY };
+      g = gesture.current = { k: 1, height: content.offsetHeight, left: wall.scrollLeft, top: window.scrollY, fit: fitScale() };
       content.style.transformOrigin = "0 0";
       content.style.willChange = "transform";
     }
@@ -237,7 +242,7 @@ export default function PaintWall({
     // Far off means the browser stopped the scroll at an edge: take its value then.
     if (Math.abs(wall.scrollLeft - g.left) > 1) g.left = wall.scrollLeft;
     if (Math.abs(window.scrollY - g.top) > 1) g.top = window.scrollY;
-    const k = clampZoom(zoom.current * g.k * scale, fitScale()) / zoom.current;
+    const k = clampZoom(zoom.current * g.k * scale, g.fit) / zoom.current;
     const rect = wall.getBoundingClientRect();
     const s = pinchScroll({
       scrollLeft: g.left,
@@ -272,7 +277,7 @@ export default function PaintWall({
       content.style.transformOrigin = "";
       content.style.willChange = "";
       wall.style.height = "";
-      (show ? applyZoom : zoomBoard)(zoom.current * g.k);
+      (show ? applyZoom : zoomBoard)(zoom.current * g.k, undefined, undefined, g.fit);
     },
     [applyZoom, zoomBoard],
   );
@@ -392,6 +397,7 @@ export default function PaintWall({
         {painting && (
           <PaintLayer
             piece={piece}
+            zoom={zoom}
             tool={tool}
             ink={ink}
             saving={saving}
@@ -466,6 +472,7 @@ type Point = [number, number];
  */
 function PaintLayer({
   piece,
+  zoom,
   tool,
   ink,
   saving,
@@ -476,6 +483,8 @@ function PaintLayer({
   onPinchEnd,
 }: {
   piece: RefObject<Piece>;
+  /** The board's zoom over fit: a stroke started at a zoom is finer by it. */
+  zoom: RefObject<number>;
   tool: Tool;
   ink: string;
   saving: boolean;
@@ -535,12 +544,13 @@ function PaintLayer({
     if (undone) redraw();
   }, [undone, redraw]);
 
-  // Both axes in the same unit, 1000 across the board, so a circle stays round; y stops at the board's bottom.
+  // Both axes in the same unit, 1000 across the board, so a circle stays round; y stops at the board's bottom. Tenths,
+  // so a fine stroke at full zoom keeps its shape.
   const toPaint = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = ref.current!.getBoundingClientRect();
     const unit = PAINT_W / r.width;
-    const x = Math.round((e.clientX - r.left) * unit);
-    const y = Math.round((e.clientY - r.top) * unit);
+    const x = Math.round((e.clientX - r.left) * unit * 10) / 10;
+    const y = Math.round((e.clientY - r.top) * unit * 10) / 10;
     return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), MAX_Y, Math.floor(r.height * unit))];
   };
 
@@ -600,6 +610,8 @@ function PaintLayer({
     e.currentTarget.setPointerCapture(e.pointerId);
     const [x, y] = toPaint(e);
     const stroke: Stroke = { tool, ink, points: [] };
+    const scale = strokeScale(zoom.current);
+    if (scale < 1) stroke.scale = scale;
     list.push(stroke);
     live.current = { stroke, index: list.length - 1, pointerId: e.pointerId, x, y, start: performance.now() };
     onStrokes(list.length);
@@ -641,7 +653,7 @@ function PaintLayer({
       l.y = y;
       if (l.stroke.tool !== "pen") continue;
       const p = l.stroke.points;
-      if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) >= 2) add(x, y);
+      if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) >= 2 * (l.stroke.scale ?? 1)) add(x, y);
       if (!live.current) return;
     }
   };

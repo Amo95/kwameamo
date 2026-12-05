@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canvasRatio, clampZoom, MAX_CANVAS_PIXELS, pinchScroll } from "./wall-zoom.ts";
+import { canvasRatio, clampZoom, MAX_CANVAS_PIXELS, pinchScroll, strokeScale } from "./wall-zoom.ts";
 
 test("clampZoom keeps the zoom between 1 and the most the board may grow", () => {
   assert.ok(Math.abs(clampZoom(9, 0.55) - 3 / 0.55) < 1e-9);
@@ -43,4 +43,12 @@ test("canvasRatio keeps the canvas under the pixel cap", () => {
   assert.ok(r < 3);
   assert.ok(1920 * 2400 * r * r <= MAX_CANVAS_PIXELS + 1e-6);
   assert.equal(canvasRatio(0, 0, 2), 2);
+});
+
+test("strokeScale thins the pen as the board grows, between 0.1 and 1", () => {
+  assert.equal(strokeScale(1), 1);
+  assert.equal(strokeScale(0.8), 1);
+  assert.equal(strokeScale(2), 0.5);
+  assert.equal(strokeScale(3 / 0.55), 0.18);
+  assert.equal(strokeScale(50), 0.1);
 });
