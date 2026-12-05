@@ -84,8 +84,9 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
     });
   };
 
+  // 16px or more: iOS Safari zooms the whole page into a smaller text box when it's tapped.
   const field =
-    "min-h-[44px] w-full rounded-xl bg-panel px-3 py-2.5 text-[14px] text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-foreground/20";
+    "min-h-[44px] w-full rounded-xl bg-panel px-3 py-2.5 text-[16px] text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-foreground/20";
 
   return (
     <div

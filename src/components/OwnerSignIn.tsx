@@ -13,7 +13,7 @@ export default function OwnerSignIn() {
         <label htmlFor="owner-key" className="mb-1 block text-[13px] font-medium text-foreground">Owner key</label>
         <input
           id="owner-key" name="key" type="password" required autoComplete="current-password" autoFocus
-          className="min-h-[44px] w-full rounded-xl bg-panel px-3 py-2.5 text-[14px] text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
+          className="min-h-[44px] w-full rounded-xl bg-panel px-3 py-2.5 text-[16px] text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
         />
       </div>
       {state?.error && <p role="alert" className="text-[13px] text-red-500 dark:text-red-400">{state.error}</p>}
