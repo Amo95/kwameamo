@@ -9,6 +9,14 @@ test("checkPiece: a good piece passes", () => {
   assert.deepEqual(checkPiece(ok, 1), { piece: ok });
 });
 
+test("checkPiece: saves points and scale to the tenth and hundredth", () => {
+  const input = { ...ok, strokes: [{ tool: "pen", ink: "pink", points: [10.5000001, 20], scale: 0.25000000001 }] };
+  const res = checkPiece(input, 1);
+  assert.ok("piece" in res);
+  assert.deepEqual(res.piece.strokes[0].points, [10.5, 20]);
+  assert.equal(res.piece.strokes[0].scale, 0.25);
+});
+
 test("checkPiece: refuses anything malformed or out of range", () => {
   const bad = [
     null, "x", { ...ok, id: "nope" }, { ...ok, board: 0 }, { ...ok, board: 2 }, { ...ok, board: "1" },

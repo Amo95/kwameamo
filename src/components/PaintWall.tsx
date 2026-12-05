@@ -144,12 +144,20 @@ export default function PaintWall({
         }
       };
       // A few pieces per frame, so a heavy board never freezes a phone's taps or scrolling.
-      stop = drawInFrames(pieces, (p) => drawPiece(ctx, p, inks), {
+      const halt = drawInFrames(pieces, (p) => drawPiece(ctx, p, inks), {
         now: () => performance.now(),
         nextFrame: (f) => requestAnimationFrame(f),
         budgetMs: 8,
         done: first ? undefined : done,
       });
+      // A stopped re-fit frees its off-screen canvas too, so repeated pinches don't pile them up on iOS.
+      stop = () => {
+        halt();
+        if (off !== canvas) {
+          off.width = 0;
+          off.height = 0;
+        }
+      };
     };
     draw();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -545,12 +553,13 @@ function PaintLayer({
   }, [undone, redraw]);
 
   // Both axes in the same unit, 1000 across the board, so a circle stays round; y stops at the board's bottom. Tenths,
-  // so a fine stroke at full zoom keeps its shape.
-  const toPaint = (e: { clientX: number; clientY: number }): [number, number] => {
+  // so a fine stroke at full zoom keeps its shape; a normal stroke stays in whole units.
+  const toPaint = (e: { clientX: number; clientY: number }, scale = 1): [number, number] => {
     const r = ref.current!.getBoundingClientRect();
     const unit = PAINT_W / r.width;
-    const x = Math.round((e.clientX - r.left) * unit * 10) / 10;
-    const y = Math.round((e.clientY - r.top) * unit * 10) / 10;
+    const step = scale < 1 ? 10 : 1;
+    const x = Math.round((e.clientX - r.left) * unit * step) / step;
+    const y = Math.round((e.clientY - r.top) * unit * step) / step;
     return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), MAX_Y, Math.floor(r.height * unit))];
   };
 
@@ -608,9 +617,9 @@ function PaintLayer({
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    const [x, y] = toPaint(e);
-    const stroke: Stroke = { tool, ink, points: [] };
     const scale = strokeScale(zoom.current);
+    const [x, y] = toPaint(e, scale);
+    const stroke: Stroke = { tool, ink, points: [] };
     if (scale < 1) stroke.scale = scale;
     list.push(stroke);
     live.current = { stroke, index: list.length - 1, pointerId: e.pointerId, x, y, start: performance.now() };
@@ -648,7 +657,7 @@ function PaintLayer({
     if (!l || e.pointerId !== l.pointerId) return;
     const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
     for (const ev of coalesced.length ? coalesced : [e.nativeEvent]) {
-      const [x, y] = toPaint(ev);
+      const [x, y] = toPaint(ev, l.stroke.scale);
       l.x = x;
       l.y = y;
       if (l.stroke.tool !== "pen") continue;

@@ -47,11 +47,12 @@ function checkStroke(s: unknown): Stroke | null {
     const v = points[i];
     if (typeof v !== "number" || !(Math.abs(v * 10 - Math.round(v * 10)) < 1e-6) || v < 0 || v > (i % 2 ? MAX_Y : PAINT_W)) return null;
   }
-  const stroke: Stroke = { tool, ink, points: points as number[] };
+  // Saved as small as they need to be: the checks allow a hair of error, the server keeps what it is given.
+  const stroke: Stroke = { tool, ink, points: (points as number[]).map((v) => Math.round(v * 10) / 10) };
   if (scale === undefined || scale === 1) return stroke;
   // A finer stroke: a scale from 0.1 up to (not including) 1, in hundredths.
   if (typeof scale !== "number" || !(scale >= 0.1 && scale < 1) || !(Math.abs(scale * 100 - Math.round(scale * 100)) < 1e-6)) return null;
-  return { ...stroke, scale };
+  return { ...stroke, scale: Math.round(scale * 100) / 100 };
 }
 
 /** A piece as the server will save it, or why not. Anything but the known fields is dropped. */
