@@ -57,6 +57,24 @@ export async function readBoard(requested: string | string[] | undefined, includ
   return { notes, board, boards, total, shown: total - hidden, hiddenReady };
 }
 
+export type NewestNote = Pick<GuestbookNote, "id" | "name" | "message" | "colour">;
+
+/** The newest note visitors can see, across the whole Wall, for the home page. One row, never ip_hash. */
+export async function newestNote(): Promise<NewestNote | null> {
+  const query = (visibleOnly: boolean) => {
+    const q = supabaseAdmin.from("guestbook").select("id, name, message, colour");
+    return (visibleOnly ? q.is("hidden_at", null) : q).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1);
+  };
+  let { data, error } = await query(true);
+  // Before supabase/2026-12-04-wall-owner.sql has run there is no hidden_at, and nothing is hidden.
+  if (error?.code === "42703") ({ data, error } = await query(false));
+  if (error) {
+    console.error("Error reading the newest note:", error);
+    return null;
+  }
+  return (data?.[0] as NewestNote | undefined) ?? null;
+}
+
 export type SavedPiece = PaintPiece & { created_at: string; hidden_at?: string | null };
 
 // The newest pieces on a board, shown or hidden, newest first. Never ip_hash.
