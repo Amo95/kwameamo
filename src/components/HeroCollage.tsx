@@ -83,7 +83,7 @@ export default function HeroCollage({ github, note }: { github: HeroGitHub | nul
               {note.message}
             </span>
             <span className={`${hand.className} mt-1 block truncate text-[15px] font-semibold text-muted`}>~ {note.name}, on the Wall</span>
-            <span aria-hidden="true" className={`${TILE} -bottom-16 -right-10 rotate-[7deg]`}>
+            <span aria-hidden="true" className={`${TILE} -bottom-14 left-6 rotate-[7deg]`}>
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
                 <rect x="7" y="9" width="8" height="13" rx="2" />
                 <path d="M9 9V6h4v3M13 4h2M17 3.5h.01M19 5h.01M17 6.5h.01M20 2.5h.01" />

@@ -13,6 +13,7 @@ import { CompanyRef, Prose } from "@/components/InlineRef";
 import { projectBySlug } from "@/lib/projects";
 import { newestNote } from "@/lib/wall-data";
 import HomeHero from "@/components/HomeHero";
+import { Gym, Travel } from "@/components/LifeSections";
 
 async function loadGitHub() {
   const [contributions, activity] = await Promise.all([fetchContributions("amo95"), getLatestActivity()]);
@@ -120,6 +121,9 @@ export default async function Home() {
             </ul>
           </div>
         )}
+
+        <Travel />
+        <Gym />
 
         {/* How to reach me */}
         <div id="contact" className="rounded-[28px] bg-panel p-6 sm:p-8">
