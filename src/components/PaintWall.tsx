@@ -107,6 +107,8 @@ export default function PaintWall({
   const [full, setFull] = useState(false);
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
+  // Whether the saved paint canvas has been drawn on yet: kept across new pieces, so they never clear it.
+  const drawnBefore = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -118,14 +120,15 @@ export default function PaintWall({
       const inks = themeInks();
       const key = `${canvas.clientWidth}:${canvas.clientHeight}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
       if (key === drawn) return;
-      const first = !drawn;
+      const first = !drawnBefore.current;
       drawn = key;
       stop();
-      // The first draw goes straight on screen. Later ones draw off screen and copy over in one go when done, so the
-      // paint never blinks.
+      // The first draw goes straight on screen. Later ones, new paint arriving too, draw off screen and copy over in
+      // one go when done, so the paint never blinks.
       const off = first ? canvas : document.createElement("canvas");
       const ctx = fitCanvas(off, canvas);
       if (!ctx) return;
+      drawnBefore.current = true;
       const done = () => {
         canvas.width = off.width;
         canvas.height = off.height;
