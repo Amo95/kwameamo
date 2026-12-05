@@ -419,10 +419,10 @@ export default function PaintWall({
     last.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, [notes]);
 
-  // After leaving: the board zooms out about the window's middle and the camera's sideways position becomes the wall's
-  // scroll, so the part being looked at stays in view. It resets as the paint layer goes, so a piece being saved never
-  // blinks out, and before the screen paints, so no zoomed frame shows. Saved paint re-fits at fit size, freeing the
-  // big canvas. The page doesn't scroll. start() hides Fit again.
+  // After leaving: the board zooms out about the window's middle, the camera's sideways position becomes the wall's
+  // scroll and its downward position the page's, so the part being looked at stays in view. It resets as the paint
+  // layer goes, so a piece being saved never blinks out, and before the screen paints, so no zoomed frame shows. Saved
+  // paint re-fits at fit size, freeing the big canvas. start() hides Fit again.
   const wasPainting = useRef(false);
   useLayoutEffect(() => {
     const wall = wallRef.current;
