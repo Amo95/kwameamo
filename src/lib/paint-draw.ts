@@ -20,6 +20,7 @@ export function drawStroke(
 ) {
   const colour = inks[stroke.ink] ?? inks.yellow;
   const p = stroke.points;
+  const scale = stroke.scale ?? 1;
   if (stroke.tool === "spray") {
     ctx.fillStyle = colour;
     const seed = strokeSeed(pieceId, index);
@@ -27,19 +28,19 @@ export function drawStroke(
       ctx.globalAlpha = alpha;
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
     };
-    for (let i = from; i < p.length / 2; i++) eachSprayDot(seed, i, p[2 * i], p[2 * i + 1], dot);
+    for (let i = from; i < p.length / 2; i++) eachSprayDot(seed, i, p[2 * i], p[2 * i + 1], dot, scale);
     ctx.globalAlpha = 1;
     return;
   }
   ctx.strokeStyle = colour;
   ctx.fillStyle = colour;
-  ctx.lineWidth = PEN_WIDTH;
+  ctx.lineWidth = PEN_WIDTH * scale;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   if (p.length === 2) {
     // A tap: a round dot.
     ctx.beginPath();
-    ctx.arc(p[0], p[1], PEN_WIDTH / 2, 0, Math.PI * 2);
+    ctx.arc(p[0], p[1], (PEN_WIDTH * scale) / 2, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
