@@ -17,14 +17,27 @@ test("wallScale: computers fit the board, never larger than 1280px", () => {
   assert.equal(wallScale(1440), 1);
 });
 
-test("WALL_SCALE_SCRIPT: sets the same scale before the page paints, and again on resize", () => {
+// The script reads the layout viewport (clientWidth), not innerWidth, so a pinch-zoom on a tablet never resizes the board.
+function runScript(width: number) {
   const set: [string, string][] = [];
   let onResize = () => {};
-  const win = { innerWidth: 768, addEventListener: (_: string, f: () => void) => (onResize = f) };
-  const doc = { documentElement: { style: { setProperty: (k: string, v: string) => set.push([k, v]) } } };
-  new Function("window", "document", WALL_SCALE_SCRIPT)(win, doc);
-  assert.deepEqual(set, [["--wall-scale", "0.575"]]);
-  win.innerWidth = 1440;
-  onResize();
-  assert.deepEqual(set.at(-1), ["--wall-scale", "1"]);
+  const root = { clientWidth: width, style: { setProperty: (k: string, v: string) => set.push([k, v]) } };
+  const win = { innerWidth: 9999, addEventListener: (_: string, f: () => void) => (onResize = f) };
+  new Function("window", "document", WALL_SCALE_SCRIPT)(win, { documentElement: root });
+  return { set, root, resize: () => onResize() };
+}
+
+test("WALL_SCALE_SCRIPT: sets the same scale before the page paints, and again on resize", () => {
+  const s = runScript(768);
+  assert.deepEqual(s.set, [["--wall-scale", "0.575"]]);
+  s.root.clientWidth = 1440;
+  s.resize();
+  assert.deepEqual(s.set.at(-1), ["--wall-scale", "1"]);
+});
+
+test("WALL_SCALE_SCRIPT: a resize that doesn't change the scale writes nothing", () => {
+  const s = runScript(375);
+  s.root.clientWidth = 360;
+  s.resize();
+  assert.equal(s.set.length, 1);
 });

@@ -62,7 +62,7 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
         {/* The wall: wider than the page column, up to 1280px, so it fills the screen. Messages wrap like words on a
             line, each in its own hand; my note stays first. The board's paint sits under the writing. The board is
             laid out the same on every screen, so nothing inside it may change with the screen's width. */}
-        <PaintWall board={board} pieces={paint.pieces} ready={paint.ready}>
+        <PaintWall key={board} board={board} pieces={paint.pieces} ready={paint.ready}>
           <div className="flex flex-wrap items-center justify-center gap-x-[30px] gap-y-3.5 px-8 py-10">
             <WallWriting
               pinned
@@ -86,7 +86,7 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
         </PaintWall>
         {/* Below the wall, at full size, so it stays readable and in view on a phone. */}
         <div className="-mt-3 flex flex-col items-center sm:-mt-5">
-          <p aria-hidden="true" className={`${hand.className} text-[19px] text-muted min-[744px]:hidden`}>
+          <p aria-hidden="true" className={`${hand.className} text-[19px] text-muted min-[736px]:hidden`}>
             Swipe along the wall &rarr;
           </p>
           <BoardIndex board={board} boards={boards} />

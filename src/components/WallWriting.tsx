@@ -16,9 +16,9 @@ const DECO: Record<Deco, string> = {
 
 // Stickers stack down one side, overlapping only the edge of the writing; the side gets room so they stay on the wall.
 const CORNER: Record<Corner, { stack: string; room: string }> = {
-  tl: { stack: "right-[calc(100%-2.25rem)] -top-3 flex-col items-end -rotate-[8deg] [&>button]:flex-row-reverse", room: "pl-9" },
-  tr: { stack: "left-[calc(100%-2.25rem)] -top-3 flex-col items-start rotate-[8deg]", room: "pr-9" },
-  br: { stack: "left-[calc(100%-2.25rem)] top-3 flex-col items-start -rotate-[8deg]", room: "pr-9" },
+  tl: { stack: "right-[calc(100%-36px)] -top-3 flex-col items-end -rotate-[8deg] [&>button]:flex-row-reverse", room: "pl-9" },
+  tr: { stack: "left-[calc(100%-36px)] -top-3 flex-col items-start rotate-[8deg]", room: "pr-9" },
+  br: { stack: "left-[calc(100%-36px)] top-3 flex-col items-start -rotate-[8deg]", room: "pr-9" },
 };
 
 /**
@@ -56,7 +56,7 @@ export default function WallWriting({
       className={`group/wall relative flex flex-col items-start rounded-lg outline-offset-4 focus-visible:outline-2 ${
         // Every visitor note, the Add note preview included, keeps room for its sticker column, so it wraps the same
         // way everywhere and the column never hangs over the next row.
-        pinned ? "max-w-[min(400px,100%)]" : `max-w-[min(290px,100%)] min-h-[5.75rem] ${CORNER[style.corner].room}`
+        pinned ? "max-w-[min(400px,100%)]" : `max-w-[min(290px,100%)] min-h-[92px] ${CORNER[style.corner].room}`
       }`}
       style={{ color: inkFor(colour), rotate: `${style.rotate}deg`, translate: `0 ${style.nudge}px` }}
       title={date}

@@ -14,9 +14,9 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addPaint } from "@/app/guestbook/actions";
-import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_H, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
+import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
-import { BOARD_W } from "@/lib/wall-scale";
+import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
 const SPRAY_EVERY_MS = 16;
@@ -98,7 +98,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     const resize = new ResizeObserver(later);
     resize.observe(canvas);
     const theme = new MutationObserver(draw);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => {
       stop();
       clearTimeout(timer);
@@ -181,7 +181,8 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
       tabIndex={0}
       role="region"
       aria-label="The Wall"
-      className="relative left-1/2 w-[min(1280px,calc(100vw-2rem))] -translate-x-1/2 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-3xl bg-[var(--wall)] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground [&::-webkit-scrollbar]:hidden"
+      style={{ width: WALL_WIDTH }}
+      className="relative left-1/2 -translate-x-1/2 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-3xl bg-[var(--wall)] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground [&::-webkit-scrollbar]:hidden"
     >
       {/* The board is laid out 1280px wide on every screen, so every note and every piece of paint sits in the same
           place everywhere, then shrunk to fit (--wall-scale, set in the page head). The paint sits over it at the
@@ -189,7 +190,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
       <div className="relative w-max">
         {/* Saved paint, under the writing. */}
         <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
-        <div className="relative" style={{ width: BOARD_W, minHeight: (BOARD_W * PAINT_H) / PAINT_W, zoom: "var(--wall-scale, 1)" }}>
+        <div className="relative" style={BOARD_STYLE}>
           {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
           <div className={`transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
         </div>
@@ -293,15 +294,17 @@ function PaintLayer({
     const canvas = ref.current;
     if (!canvas) return;
     redraw();
-    let width = canvas.clientWidth;
+    // Re-fit when the board changes size either way (a late font can make it taller), or strokes land off the pointer.
+    let size = `${canvas.clientWidth}:${canvas.clientHeight}`;
     const resize = new ResizeObserver(() => {
-      if (canvas.clientWidth === width) return;
-      width = canvas.clientWidth;
+      const now = `${canvas.clientWidth}:${canvas.clientHeight}`;
+      if (now === size) return;
+      size = now;
       redraw();
     });
     resize.observe(canvas);
     const theme = new MutationObserver(redraw);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => {
       resize.disconnect();
       theme.disconnect();

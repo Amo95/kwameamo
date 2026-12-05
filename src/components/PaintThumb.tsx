@@ -20,7 +20,7 @@ export default function PaintThumb({ piece }: { piece: PaintPiece }) {
     };
     draw();
     const theme = new MutationObserver(draw);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => theme.disconnect();
   }, [piece]);
 
