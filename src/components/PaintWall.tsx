@@ -72,11 +72,11 @@ type View = { frame: Size; content: Size; maxK: number };
 const middle = ({ frame }: View): Point => [frame.w / 2, frame.h / 2];
 
 /**
- * The writing layer's moves, filled in by it: hide while the board moves (its shadow on the board shows instead), or
- * draw again sharp at the camera and show.
+ * The writing layer's moves, filled in by it: hide while the board moves (its shadow on the board shows instead), draw
+ * again sharp at the camera and show, or size the shadow to the board again and draw both.
  */
-type LayerMoves = { hide: () => void; redraw: () => void };
-const noMoves: LayerMoves = { hide: () => {}, redraw: () => {} };
+type LayerMoves = { hide: () => void; redraw: () => void; refit: () => void };
+const noMoves: LayerMoves = { hide: () => {}, redraw: () => {}, refit: () => {} };
 
 /**
  * The wall itself, with the board's paint drawn under the writing, and paint mode: a Paint button, a layer over the
@@ -215,23 +215,34 @@ export default function PaintWall({
     }
   };
 
-  // Painting: the wall becomes a fixed window, no taller than the screen leaves room for, and its sideways scroll
-  // becomes the camera's x. Measured once the layer is mounted, at the screen height start() asked for.
+  // Measures the window and the board at k 1 (its box over the camera's zoom, as the zoom is from its top left), sizes
+  // the window no taller than the screen leaves room for, and keeps the camera inside them.
+  const measure = useCallback(() => {
+    const wall = wallRef.current;
+    const content = contentRef.current;
+    if (!wall || !content) return;
+    const r = content.getBoundingClientRect();
+    const k = camera.current.k;
+    const board = { w: r.width / k, h: r.height / k };
+    const frame = { w: wall.getBoundingClientRect().width, h: frameHeight(board.h, window.innerHeight) };
+    wall.style.height = `${frame.h}px`;
+    view.current = { frame, content: board, maxK: MAX_BOARD_SCALE / fitScale() };
+    camera.current = clampCamera({ ...camera.current, k: Math.min(k, view.current.maxK) }, frame, board);
+    showCamera(content, camera.current);
+  }, []);
+
+  // Painting: the wall becomes a fixed window and its sideways scroll becomes the camera's x. Measured once the layer
+  // is mounted, at the screen height start() asked for.
   useLayoutEffect(() => {
     const wall = wallRef.current;
     const content = contentRef.current;
     if (!painting || !wall || !content) return;
-    const r = content.getBoundingClientRect();
-    const board = { w: r.width, h: r.height };
-    const frame = { w: wall.getBoundingClientRect().width, h: frameHeight(board.h, window.innerHeight) };
-    wall.style.height = `${frame.h}px`;
     wall.style.overflow = "hidden";
-    view.current = { frame, content: board, maxK: MAX_BOARD_SCALE / fitScale() };
-    camera.current = clampCamera({ x: -wall.scrollLeft, y: 0, k: 1 }, frame, board);
+    camera.current = { x: -wall.scrollLeft, y: 0, k: 1 };
     wall.scrollLeft = 0;
     content.style.transformOrigin = "0 0";
-    showCamera(content, camera.current);
-  }, [painting]);
+    measure();
+  }, [painting, measure]);
 
   // Ends Fit's glide where it was headed, so a pinch or wheel move starts from there.
   const stopGlide = useCallback(() => {
@@ -239,6 +250,34 @@ export default function PaintWall({
     glide.current = undefined;
     if (contentRef.current) contentRef.current.style.transition = "";
   }, []);
+
+  // The screen turned or resized, and --wall-scale with it: measure again and draw everything at the new sizes. Not
+  // mid-pinch: then it waits for the pinch to end.
+  const resized = useRef(false);
+  const remeasure = useCallback(() => {
+    resized.current = moving.current;
+    if (moving.current) return;
+    stopGlide();
+    measure();
+    setZoomed(camera.current.k > 1);
+    layer.current.refit();
+    refitPaint.current();
+  }, [measure, stopGlide]);
+
+  useEffect(() => {
+    if (!painting) return;
+    // Once a frame at most, after the page's own resize script has set --wall-scale.
+    let frame = 0;
+    const onResize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(remeasure);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [painting, remeasure]);
 
   // While fingers pinch, the board point between them stays under them, and the writing's shadow moves with it. Sets
   // no React state.
@@ -265,6 +304,7 @@ export default function PaintWall({
     if (contentRef.current) contentRef.current.style.willChange = "";
     setZoomed(camera.current.k > 1);
     refitPaint.current();
+    if (resized.current) remeasure();
   };
 
   // Glides all the way out about the window's middle. The writing's shadow glides with the board, then the writing
@@ -397,6 +437,8 @@ export default function PaintWall({
     wall.style.height = "";
     wall.style.overflow = "";
     wall.scrollLeft = -cam.x;
+    // The page moves down by as much as the window had scrolled the board up, so the rows in view stay put.
+    if (cam.y < 0) window.scrollBy({ top: -cam.y, behavior: "instant" });
     camera.current = { x: 0, y: 0, k: 1 };
     view.current = null;
     moving.current = false;
@@ -601,6 +643,14 @@ function PaintLayer({
     drawPiece(s, piece.current, inks.current);
   }, [redraw, piece, shadowRef]);
 
+  // Sizes the shadow to the board at fit, never at the camera's zoom (it only shows while the board moves, when a
+  // little softness is fine), then draws both. When painting starts, and after the screen turns or resizes.
+  const refit = useCallback(() => {
+    const shadow = shadowRef.current;
+    shadowCtx.current = shadow && fitCanvas(shadow);
+    redrawAll();
+  }, [shadowRef, redrawAll]);
+
   const end = useCallback(() => {
     clearInterval(live.current?.timer);
     live.current = null;
@@ -610,10 +660,8 @@ function PaintLayer({
     const canvas = ref.current;
     const shadow = shadowRef.current;
     if (!canvas) return;
-    // Once per Paint session, at fit: it only shows while the board moves, when a little softness is fine.
-    shadowCtx.current = shadow && fitCanvas(shadow);
-    redrawAll();
-    movesRef.current = { hide, redraw };
+    refit();
+    movesRef.current = { hide, redraw, refit };
     // Re-fit when the window changes size, or strokes land off the pointer.
     let size = `${canvas.clientWidth}:${canvas.clientHeight}`;
     const resize = new ResizeObserver(() => {
@@ -638,7 +686,7 @@ function PaintLayer({
       }
       shadowCtx.current = null;
     };
-  }, [redraw, redrawAll, hide, end, movesRef, shadowRef]);
+  }, [redraw, redrawAll, refit, hide, end, movesRef, shadowRef]);
 
   useEffect(() => {
     if (undone) redrawAll();
