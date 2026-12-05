@@ -79,9 +79,9 @@ export default function PaintWall({
 
   const piece = useRef<Piece>({ id: "", strokes: [] });
   const [painting, setPainting] = useState(false);
-  // The last of Pen or Spray picked, so switching to Move and back keeps it.
+  // The last of Pen or Spray picked, so switching between them keeps it.
   const [tool, setTool] = useState<Tool>("spray");
-  const [moving, setMoving] = useState(false);
+  const [zoomed] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
   const [undone, setUndone] = useState(0);
@@ -234,7 +234,6 @@ export default function PaintWall({
           <PaintLayer
             piece={piece}
             tool={tool}
-            moving={moving}
             ink={ink}
             saving={saving}
             undone={undone}
@@ -266,16 +265,15 @@ export default function PaintWall({
             </button>
             {painting && (
               <PaintToolbar
-                tool={moving ? "move" : tool}
+                tool={tool}
                 ink={ink}
                 canUndo={strokes > 0}
                 saving={saving}
                 full={full}
                 error={error}
-                onTool={(mode) => {
-                  setMoving(mode === "move");
-                  if (mode !== "move") setTool(mode);
-                }}
+                zoomed={zoomed}
+                onTool={setTool}
+                onFit={() => {}}
                 onInk={setInk}
                 onUndo={undo}
                 onCancel={leave}
@@ -298,7 +296,6 @@ type Live = { stroke: Stroke; index: number; pointerId: number; x: number; y: nu
 function PaintLayer({
   piece,
   tool,
-  moving,
   ink,
   saving,
   undone,
@@ -307,8 +304,6 @@ function PaintLayer({
 }: {
   piece: RefObject<Piece>;
   tool: Tool;
-  /** Move: the finger scrolls the wall and the page instead of painting. */
-  moving: boolean;
   ink: string;
   saving: boolean;
   undone: number;
@@ -382,7 +377,7 @@ function PaintLayer({
   };
 
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (moving || saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const list = piece.current.strokes;
     if (list.length >= MAX_STROKES || pointCount(list) >= MAX_POINTS) {
       onFull();
@@ -434,11 +429,8 @@ function PaintLayer({
       onPointerCancel={up}
       onLostPointerCapture={up}
       onContextMenu={(e) => e.preventDefault()}
-      style={{
-        cursor: moving ? "grab" : tool === "spray" ? SPRAY_CURSOR : "crosshair",
-        touchAction: moving ? "pan-x pan-y" : "none",
-      }}
-      className={`absolute inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
+      style={{ cursor: tool === "spray" ? SPRAY_CURSOR : "crosshair" }}
+      className={`absolute touch-none inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
     />
   );
 }
