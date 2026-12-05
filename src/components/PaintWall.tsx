@@ -18,7 +18,7 @@ import { addPaint } from "@/app/guestbook/actions";
 import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
 import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
-import { clampCamera, frameHeight, pinchCamera, zoomCamera, type Camera, type Size } from "@/lib/wall-camera";
+import { clampCamera, frameHeight, frameToPaint, pinchCamera, zoomCamera, type Camera, type Size } from "@/lib/wall-camera";
 import { MAX_BOARD_SCALE, STRAY_MS, canvasRatio, strokeScale } from "@/lib/wall-zoom";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
@@ -71,6 +71,16 @@ type View = { frame: Size; content: Size; maxK: number };
 /** The window's middle: the point Fit and leaving zoom out about. */
 const middle = ({ frame }: View): Point => [frame.w / 2, frame.h / 2];
 
+/** Fit's glide, shared by the board and the writing so they move as one. */
+const GLIDE = "transform 200ms ease-out";
+
+/**
+ * The writing layer's moves, filled in by it: follow the camera with a CSS transform (gliding as the board does when
+ * given a transition), or draw again sharp at the camera.
+ */
+type LayerMoves = { follow: (transition?: string) => void; redraw: () => void };
+const noMoves: LayerMoves = { follow: () => {}, redraw: () => {} };
+
 /**
  * The wall itself, with the board's paint drawn under the writing, and paint mode: a Paint button, a layer over the
  * paint area that takes the pointer, and a toolbar. Saved paint is drawn once, then again only when the wall changes
@@ -108,10 +118,11 @@ export default function PaintWall({
   const camera = useRef<Camera>({ x: 0, y: 0, k: 1 });
   const view = useRef<View | null>(null);
   const moving = useRef(false);
+  // Set while Fit glides, so nothing heavy draws during it.
   const glide = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Re-fit saved paint (soon, off screen) and the paint layer at the camera's zoom, once a zoom settles.
+  // Re-fit saved paint at the camera's zoom (soon, off screen) once a zoom settles; move or redraw the writing layer.
   const refitPaint = useRef(() => {});
-  const refitLayer = useRef(() => {});
+  const layer = useRef<LayerMoves>(noMoves);
   const [zoomed, setZoomed] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
@@ -173,9 +184,10 @@ export default function PaintWall({
     };
     draw();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Waits again while fingers pinch or Fit glides: a draw then would cost slow frames.
     const later = () => {
       clearTimeout(timer);
-      timer = setTimeout(draw, 150);
+      timer = setTimeout(() => (moving.current || glide.current ? later() : draw()), 150);
     };
     refitPaint.current = later;
     const resize = new ResizeObserver(later);
@@ -223,7 +235,15 @@ export default function PaintWall({
     showCamera(content, camera.current);
   }, [painting]);
 
-  // While fingers pinch, the board point between them stays under them. Sets no React state.
+  // Ends Fit's glide where it was headed, so a pinch or wheel move starts from there.
+  const stopGlide = useCallback(() => {
+    clearTimeout(glide.current);
+    glide.current = undefined;
+    if (contentRef.current) contentRef.current.style.transition = "";
+  }, []);
+
+  // While fingers pinch, the board point between them stays under them, and the writing follows it. Sets no React
+  // state.
   const pinchTo = (from: Point, to: Point, scale: number) => {
     const wall = wallRef.current;
     const content = contentRef.current;
@@ -231,14 +251,14 @@ export default function PaintWall({
     if (!wall || !content || !v) return;
     if (!moving.current) {
       moving.current = true;
-      clearTimeout(glide.current);
-      content.style.transition = "";
+      stopGlide();
       content.style.willChange = "transform";
     }
     const r = wall.getBoundingClientRect();
     const inFrame = (p: Point): Point => [p[0] - r.left, p[1] - r.top];
     camera.current = pinchCamera(camera.current, inFrame(from), inFrame(to), scale, v.maxK, v.frame, v.content);
     showCamera(content, camera.current);
+    layer.current.follow();
   };
 
   // The pinch is over: the board is drawn sharp again at the zoom it reached, and Fit shows while zoomed in.
@@ -249,7 +269,8 @@ export default function PaintWall({
     refitPaint.current();
   };
 
-  // Glides all the way out about the window's middle.
+  // Glides all the way out about the window's middle. The writing glides with the board, then draws sharp again once
+  // they land.
   const fit = () => {
     const content = contentRef.current;
     const v = view.current;
@@ -257,19 +278,25 @@ export default function PaintWall({
     camera.current = zoomCamera(camera.current, 1, middle(v), v.maxK, v.frame, v.content);
     moving.current = false;
     content.style.willChange = "";
-    clearTimeout(glide.current);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      content.style.transition = "transform 200ms ease-out";
-      glide.current = setTimeout(() => (content.style.transition = ""), 250);
+    stopGlide();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) layer.current.redraw();
+    else {
+      content.style.transition = GLIDE;
+      layer.current.follow(GLIDE);
+      glide.current = setTimeout(() => {
+        glide.current = undefined;
+        content.style.transition = "";
+        layer.current.redraw();
+      }, 250);
     }
     showCamera(content, camera.current);
     setZoomed(false);
-    refitLayer.current();
     refitPaint.current();
   };
 
   // On a computer, the wheel or trackpad moves the board inside the window, so a tall board's bottom is reachable.
-  // It never zooms: ctrl and wheel (a trackpad pinch) is left to the browser.
+  // It never zooms: ctrl and wheel (a trackpad pinch) is left to the browser, and so is a move the board can't make,
+  // so the page still scrolls over the wall.
   useEffect(() => {
     const wall = wallRef.current;
     if (!painting || !wall) return;
@@ -277,17 +304,21 @@ export default function PaintWall({
       const content = contentRef.current;
       const v = view.current;
       if (e.ctrlKey || !content || !v) return;
-      e.preventDefault();
       // Lines, as some mice on Windows send, are about 16px each.
       const unit = e.deltaMode === 1 ? 16 : 1;
       const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
       const c = camera.current;
-      camera.current = clampCamera({ x: c.x - dx * unit, y: c.y - dy * unit, k: c.k }, v.frame, v.content);
-      showCamera(content, camera.current);
+      const next = clampCamera({ x: c.x - dx * unit, y: c.y - dy * unit, k: c.k }, v.frame, v.content);
+      if (next.x === c.x && next.y === c.y) return;
+      e.preventDefault();
+      stopGlide();
+      camera.current = next;
+      showCamera(content, next);
+      layer.current.redraw();
     };
     wall.addEventListener("wheel", onWheel, { passive: false });
     return () => wall.removeEventListener("wheel", onWheel);
-  }, [painting]);
+  }, [painting, stopGlide]);
 
   const leave = useCallback(() => {
     piece.current = { id: "", strokes: [] };
@@ -361,11 +392,10 @@ export default function PaintWall({
     if (painting || !wasPainting.current || !wall || !content) return;
     const v = view.current;
     const cam = v ? zoomCamera(camera.current, 1, middle(v), v.maxK, v.frame, v.content) : camera.current;
-    clearTimeout(glide.current);
+    stopGlide();
     content.style.transform = "";
     content.style.transformOrigin = "";
     content.style.willChange = "";
-    content.style.transition = "";
     wall.style.height = "";
     wall.style.overflow = "";
     wall.scrollLeft = -cam.x;
@@ -373,7 +403,7 @@ export default function PaintWall({
     view.current = null;
     moving.current = false;
     refitPaint.current();
-  }, [painting]);
+  }, [painting, stopGlide]);
 
   // Back to the Paint button after leaving, for keyboard users.
   useEffect(() => {
@@ -393,8 +423,8 @@ export default function PaintWall({
       className="relative left-1/2 -translate-x-1/2 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-3xl bg-[var(--wall)] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground [&::-webkit-scrollbar]:hidden"
     >
       {/* The board is laid out 1280px wide on every screen, so every note and every piece of paint sits in the same
-          place everywhere, then shrunk to fit (--wall-scale, set in the page head). The paint sits over it at the
-          shrunk size, so pointer positions need no zoom maths. */}
+          place everywhere, then shrunk to fit (--wall-scale, set in the page head). Saved paint sits over it at the
+          shrunk size. */}
       <div ref={contentRef} className="relative w-max">
         {/* Saved paint, under the writing. */}
         <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
@@ -402,22 +432,24 @@ export default function PaintWall({
           {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
           <div className={`transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
         </div>
-        {painting && (
-          <PaintLayer
-            piece={piece}
-            camera={camera}
-            refitRef={refitLayer}
-            tool={tool}
-            ink={ink}
-            saving={saving}
-            undone={undone}
-            onStrokes={setStrokes}
-            onFull={() => setFull(true)}
-            onPinch={pinchTo}
-            onPinchEnd={pinchEnd}
-          />
-        )}
       </div>
+      {/* The writing covers the window, outside the camera's transform, so it draws at the screen's full sharpness. */}
+      {painting && (
+        <PaintLayer
+          piece={piece}
+          cameraRef={camera}
+          viewRef={view}
+          movesRef={layer}
+          tool={tool}
+          ink={ink}
+          saving={saving}
+          undone={undone}
+          onStrokes={setStrokes}
+          onFull={() => setFull(true)}
+          onPinch={pinchTo}
+          onPinchEnd={pinchEnd}
+        />
+      )}
       {pieces.length > 0 && (
         <p className="sr-only">
           {pieces.length} {pieces.length === 1 ? "piece" : "pieces"} of paint on this board.
@@ -475,14 +507,17 @@ type Live = {
 type Point = [number, number];
 
 /**
- * The layer over the paint area while painting. It draws only the piece being painted, and only what each new point
+ * The layer over the wall's window while painting. It draws only the piece being painted, and only what each new point
  * adds, so painting stays smooth however much is on the wall underneath. One finger paints; two pinch to zoom and
- * drag, and nothing paints again until every finger has lifted.
+ * drag, and nothing paints again until every finger has lifted. The canvas draws through the camera at the screen's
+ * pixel ratio; while the board moves it follows with a CSS transform, then draws sharp again. It sits in a box that
+ * never moves and takes the pointer, so a following canvas never leaves part of the window untouchable.
  */
 function PaintLayer({
   piece,
-  camera,
-  refitRef,
+  cameraRef,
+  viewRef,
+  movesRef,
   tool,
   ink,
   saving,
@@ -493,10 +528,12 @@ function PaintLayer({
   onPinchEnd,
 }: {
   piece: RefObject<Piece>;
-  /** Where the board shows in the wall: a stroke started at a zoom is finer by it, and the canvas is as sharp. */
-  camera: RefObject<Camera>;
-  /** Filled with this layer's re-fit, for Fit to call. */
-  refitRef: RefObject<() => void>;
+  /** Where the board shows in the window: the canvas draws through it, and a stroke started at a zoom is finer by it. */
+  cameraRef: RefObject<Camera>;
+  /** The board's size at k 1, for how big a paint unit is and where the board ends. */
+  viewRef: RefObject<View | null>;
+  /** Filled with this layer's moves, for pinches, Fit and the wheel to call. */
+  movesRef: RefObject<LayerMoves>;
   tool: Tool;
   ink: string;
   saving: boolean;
@@ -508,6 +545,7 @@ function PaintLayer({
   /** The last finger of a pinch lifted, or a fresh touch cleared a stuck pinch: settle the zoom it reached. */
   onPinchEnd: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const ctx = useRef<CanvasRenderingContext2D | null>(null);
   const inks = useRef<Record<string, string>>({});
@@ -515,14 +553,42 @@ function PaintLayer({
   // Fingers down (client px), and whether they have pinched since all last lifted.
   const touches = useRef(new Map<number, Point>());
   const pinching = useRef(false);
+  // The camera the canvas was last drawn at: following moves it on from there.
+  const drawnAt = useRef<Camera>({ x: 0, y: 0, k: 1 });
 
+  // Clears any follow and draws the piece at the camera: canvas px per CSS px `r`, and the camera's move and zoom.
   const redraw = useCallback(() => {
     const canvas = ref.current;
-    if (!canvas) return;
-    ctx.current = fitCanvas(canvas, canvas, camera.current.k);
+    const v = viewRef.current;
+    if (!canvas || !v) return;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const r = canvasRatio(w, h, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(w * r);
+    canvas.height = Math.floor(h * r);
+    canvas.style.transform = "";
+    canvas.style.transition = "";
+    const { x, y, k } = (drawnAt.current = cameraRef.current);
+    const s = r * k * (v.content.w / PAINT_W);
+    ctx.current = canvas.getContext("2d");
+    ctx.current?.setTransform(s, 0, 0, s, r * x, r * y);
     inks.current = themeInks();
     if (ctx.current) drawPiece(ctx.current, piece.current, inks.current);
-  }, [piece, camera]);
+  }, [piece, cameraRef, viewRef]);
+
+  // Moves the canvas from the camera it was drawn at to the camera now, as the board's transform does.
+  const follow = useCallback(
+    (transition = "") => {
+      const canvas = ref.current;
+      if (!canvas) return;
+      const a = drawnAt.current;
+      const { x, y, k } = cameraRef.current;
+      const s = k / a.k;
+      canvas.style.transition = transition;
+      canvas.style.transform = `translate3d(${x - a.x * s}px, ${y - a.y * s}px, 0) scale(${s})`;
+    },
+    [cameraRef],
+  );
 
   const end = useCallback(() => {
     clearInterval(live.current?.timer);
@@ -533,8 +599,8 @@ function PaintLayer({
     const canvas = ref.current;
     if (!canvas) return;
     redraw();
-    refitRef.current = redraw;
-    // Re-fit when the board changes size either way (a late font can make it taller), or strokes land off the pointer.
+    movesRef.current = { follow, redraw };
+    // Re-fit when the window changes size, or strokes land off the pointer.
     let size = `${canvas.clientWidth}:${canvas.clientHeight}`;
     const resize = new ResizeObserver(() => {
       const now = `${canvas.clientWidth}:${canvas.clientHeight}`;
@@ -547,12 +613,12 @@ function PaintLayer({
     const theme = new MutationObserver(redraw);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => {
-      refitRef.current = () => {};
+      movesRef.current = noMoves;
       resize.disconnect();
       theme.disconnect();
       end();
     };
-  }, [redraw, end, refitRef]);
+  }, [redraw, follow, end, movesRef]);
 
   useEffect(() => {
     if (undone) redraw();
@@ -561,12 +627,14 @@ function PaintLayer({
   // Both axes in the same unit, 1000 across the board, so a circle stays round; y stops at the board's bottom. Tenths,
   // so a fine stroke at full zoom keeps its shape; a normal stroke stays in whole units.
   const toPaint = (e: { clientX: number; clientY: number }, scale = 1): [number, number] => {
-    const r = ref.current!.getBoundingClientRect();
-    const unit = PAINT_W / r.width;
+    const r = box.current!.getBoundingClientRect();
+    const { content } = viewRef.current!;
+    const unitPx = content.w / PAINT_W;
+    const [px, py] = frameToPaint(cameraRef.current, [e.clientX - r.left, e.clientY - r.top], unitPx);
     const step = scale < 1 ? 10 : 1;
-    const x = Math.round((e.clientX - r.left) * unit * step) / step;
-    const y = Math.round((e.clientY - r.top) * unit * step) / step;
-    return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), MAX_Y, Math.floor(r.height * unit))];
+    const x = Math.round(px * step) / step;
+    const y = Math.round(py * step) / step;
+    return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), MAX_Y, Math.floor(content.h / unitPx))];
   };
 
   // Adds a point to the stroke being painted and draws just that point.
@@ -602,7 +670,7 @@ function PaintLayer({
     redraw();
   };
 
-  const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (saving) return;
     if (e.pointerType === "touch") {
       // The first finger of a fresh touch: forget any finger whose lift was lost, and end its stroke (kept as paint).
@@ -623,7 +691,7 @@ function PaintLayer({
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    const scale = strokeScale(camera.current.k);
+    const scale = strokeScale(cameraRef.current.k);
     const [x, y] = toPaint(e, scale);
     const stroke: Stroke = { tool, ink, points: [] };
     if (scale < 1) stroke.scale = scale;
@@ -648,7 +716,7 @@ function PaintLayer({
     onPinch(mid(a, b), mid(c, d), Math.hypot(c[0] - d[0], c[1] - d[1]) / was);
   };
 
-  const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     const fingers = touches.current;
     if (fingers.has(e.pointerId)) {
       // Map order holds when a finger moves, so before[i] and after[i] are the same finger.
@@ -673,14 +741,14 @@ function PaintLayer({
     }
   };
 
-  const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+  const up = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (live.current?.pointerId === e.pointerId) end();
     if (touches.current.delete(e.pointerId) && !touches.current.size && pinching.current) unpinch();
   };
 
   return (
-    <canvas
-      ref={ref}
+    <div
+      ref={box}
       aria-label="Paint area"
       role="img"
       onPointerDown={down}
@@ -690,7 +758,9 @@ function PaintLayer({
       onLostPointerCapture={up}
       onContextMenu={(e) => e.preventDefault()}
       style={{ cursor: tool === "spray" ? SPRAY_CURSOR : "crosshair" }}
-      className={`absolute touch-none inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
-    />
+      className={`absolute touch-none inset-0 z-10 select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
+    >
+      <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full origin-top-left" />
+    </div>
   );
 }
