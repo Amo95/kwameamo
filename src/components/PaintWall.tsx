@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -50,6 +51,12 @@ export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D |
 }
 
 type Piece = { id: string; strokes: Stroke[] };
+
+/** The screen's middle, kept inside the wall: the point a zoom-out holds still. */
+function middle(wall: HTMLElement): Point {
+  const r = wall.getBoundingClientRect();
+  return [Math.min(Math.max(window.innerWidth / 2, r.left), r.right), Math.min(Math.max(window.innerHeight / 2, r.top), r.bottom)];
+}
 
 /**
  * The wall itself, with the board's paint drawn under the writing, and paint mode: a Paint button, a layer over the
@@ -147,15 +154,18 @@ export default function PaintWall({
   };
 
   // Zooms the board inside the wall. Given the point between the fingers before and after, scrolls the wall sideways
-  // and the page up and down so the board point under it stays under it.
-  const applyZoom = useCallback((target: number, from?: Point, to?: Point) => {
+  // and the page up and down so the board point under it stays under it. Sets no React state, so the leave reset can
+  // use it from an effect.
+  const zoomBoard = useCallback((target: number, from?: Point, to?: Point) => {
     const wall = wallRef.current;
     const board = boardRef.current;
     if (!wall || !board) return;
     const fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--wall-scale")) || 1;
     const next = clampZoom(target, fit);
     const rect = wall.getBoundingClientRect();
-    board.style.zoom = `calc(var(--wall-scale, 1) * ${next})`;
+    // A plain number while zoomed, as iOS may refuse calc() in zoom; at fit, the variable, so the board follows the
+    // screen's size again.
+    board.style.zoom = next > 1 ? String(fit * next) : BOARD_STYLE.zoom;
     if (from && to) {
       const s = pinchScroll({
         scrollLeft: wall.scrollLeft,
@@ -169,18 +179,24 @@ export default function PaintWall({
       wall.scrollLeft = s.scrollLeft;
       window.scrollTo({ top: s.scrollY, behavior: "instant" });
     }
-    if (next > 1 !== zoom.current > 1) setZoomed(next > 1);
     zoom.current = next;
   }, []);
 
+  // As zoomBoard, and shows Fit only while zoomed in.
+  const applyZoom = useCallback(
+    (target: number, from?: Point, to?: Point) => {
+      const was = zoom.current;
+      zoomBoard(target, from, to);
+      if (zoom.current > 1 !== was > 1) setZoomed(zoom.current > 1);
+    },
+    [zoomBoard],
+  );
+
   // Zooms all the way out about the screen's middle (kept inside the wall), so the wall stays in view.
   const fit = () => {
-    const r = wallRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const c: Point = [
-      Math.min(Math.max(window.innerWidth / 2, r.left), r.right),
-      Math.min(Math.max(window.innerHeight / 2, r.top), r.bottom),
-    ];
+    const wall = wallRef.current;
+    if (!wall) return;
+    const c = middle(wall);
     applyZoom(1, c, c);
   };
 
@@ -245,19 +261,24 @@ export default function PaintWall({
     last.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, [notes]);
 
-  // After leaving: the wall back to fit, and focus back to the Paint button for keyboard users. The zoom resets here,
-  // as the paint layer goes, so a piece being saved never blinks out; start() hides Fit again.
+  // After leaving: the wall back to fit about the screen's middle, so the new paint stays in view. It resets as the
+  // paint layer goes, so a piece being saved never blinks out, and before the screen paints, so no zoomed frame shows
+  // and saved paint never draws at the zoomed size. start() hides Fit again.
   const wasPainting = useRef(false);
+  useLayoutEffect(() => {
+    const wall = wallRef.current;
+    if (painting || !wasPainting.current || !wall) return;
+    const c = middle(wall);
+    zoomBoard(1, c, c);
+    // A drag while zoomed may have scrolled the page past the wall's top: bring it back into view.
+    const top = wall.getBoundingClientRect().top;
+    if (top < 0) window.scrollTo({ top: top + window.scrollY - 88, behavior: "instant" });
+  }, [painting, zoomBoard]);
+
+  // Back to the Paint button after leaving, for keyboard users.
   useEffect(() => {
     if (painting) wasPainting.current = true;
-    else if (wasPainting.current) {
-      zoom.current = 1;
-      if (boardRef.current) boardRef.current.style.zoom = BOARD_STYLE.zoom;
-      // A drag while zoomed may have scrolled the page past the wall's top: bring it back into view.
-      const top = wallRef.current?.getBoundingClientRect().top ?? 0;
-      if (top < 0) window.scrollTo({ top: top + window.scrollY - 88, behavior: "instant" });
-      paintButton.current?.focus();
-    }
+    else if (wasPainting.current) paintButton.current?.focus();
   }, [painting]);
 
   return (
@@ -406,7 +427,8 @@ function PaintLayer({
       const now = `${canvas.clientWidth}:${canvas.clientHeight}`;
       if (now === size) return;
       size = now;
-      redraw();
+      // Not while pinching: nothing paints then, and re-fitting every frame would stutter. It re-fits once after.
+      if (!pinching.current) redraw();
     });
     resize.observe(canvas);
     const theme = new MutationObserver(redraw);
@@ -457,9 +479,20 @@ function PaintLayer({
     redraw();
   };
 
+  // The pinch is over: fit the canvas to the board's new size.
+  const unpinch = () => {
+    pinching.current = false;
+    redraw();
+  };
+
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (saving) return;
     if (e.pointerType === "touch") {
+      // The first finger of a fresh touch: forget any finger whose lift was lost.
+      if (e.isPrimary) {
+        touches.current.clear();
+        if (pinching.current) unpinch();
+      }
       touches.current.set(e.pointerId, [e.clientX, e.clientY]);
       e.currentTarget.setPointerCapture(e.pointerId);
       if (touches.current.size > 1 && !pinching.current) startPinch();
@@ -522,7 +555,7 @@ function PaintLayer({
 
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (live.current?.pointerId === e.pointerId) end();
-    if (touches.current.delete(e.pointerId) && !touches.current.size) pinching.current = false;
+    if (touches.current.delete(e.pointerId) && !touches.current.size && pinching.current) unpinch();
   };
 
   return (
