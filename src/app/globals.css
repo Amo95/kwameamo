@@ -40,6 +40,9 @@
   --ink-blue: #1f5fbf;
   --ink-green: #2f7d4f;
   --ink-purple: #6a43b5;
+  /* The home page sticky note: the same yellow and dark writing in both themes. */
+  --sticky: #ffe94a;
+  --sticky-ink: #1c1c1c;
   /* The current streak on the 3D grid. */
   --contrib-run: #eab308;
 }
@@ -84,6 +87,8 @@
   --ink-blue: #7fb2ff;
   --ink-green: #7fd6a0;
   --ink-purple: #c3a8ff;
+  --sticky: #ffe94a;
+  --sticky-ink: #1c1c1c;
   --contrib-run: #facc15;
 }
 
