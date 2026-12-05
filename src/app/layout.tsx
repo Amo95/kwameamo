@@ -3,6 +3,7 @@ import { Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+import { WALL_SCALE_SCRIPT } from "@/lib/wall-scale";
 import { getVisitorRegion, getBadgeText, type Region } from "@/lib/geo";
 
 // Small uppercase labels, as in Swipe File.
@@ -85,6 +86,8 @@ export default function RootLayout({
         <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,700,900&display=swap" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: introScript }} />
+        {/* The Wall's board size for this screen, set before anything paints so the board never jumps. */}
+        <script dangerouslySetInnerHTML={{ __html: WALL_SCALE_SCRIPT }} />
       </head>
       <body className={`${geistMono.variable} antialiased`}>
         <Navigation />

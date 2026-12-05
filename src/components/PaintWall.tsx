@@ -14,12 +14,11 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addPaint } from "@/app/guestbook/actions";
-import { MAX_POINTS, MAX_STROKES, PAINT_H, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
+import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_H, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
+import { BOARD_W } from "@/lib/wall-scale";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
-// The wall's paint area: 16:10, as wide as the wall, at its top. The wall is always at least that tall.
-const WALL_MIN_HEIGHT = `calc(min(1280px, 100vw - 2rem) * ${PAINT_H / PAINT_W})`;
 const SPRAY_EVERY_MS = 16;
 // A small spray can with its nozzle (top left) as the hot spot; touch shows no cursor.
 const SPRAY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
@@ -28,12 +27,15 @@ const SPRAY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 
 const noSubscribe = () => () => {};
 
-/** Sizes a canvas to its CSS width and the screen's pixel ratio, scaled so drawing happens in paint units. */
+/**
+ * Sizes a canvas to its CSS size and the screen's pixel ratio, scaled so drawing happens in paint units: 1000 across
+ * the width, and the same unit down.
+ */
 export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const width = canvas.clientWidth;
   const ratio = window.devicePixelRatio || 1;
   canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(width * (PAINT_H / PAINT_W) * ratio);
+  canvas.height = Math.round(canvas.clientHeight * ratio);
   const ctx = canvas.getContext("2d");
   const scale = (width / PAINT_W) * ratio;
   ctx?.setTransform(scale, 0, 0, scale, 0, 0);
@@ -74,7 +76,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     let stop = () => {};
     const draw = () => {
       const inks = themeInks();
-      const key = `${canvas.clientWidth}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
+      const key = `${canvas.clientWidth}:${canvas.clientHeight}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
       if (key === drawn) return;
       drawn = key;
       stop();
@@ -172,34 +174,41 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
   }, [painting]);
 
   return (
+    // The wall: as wide as the screen allows, up to 1280px. When the board is wider than that (phones), the wall
+    // scrolls sideways inside itself; the page never does.
     <div
       ref={wallRef}
-      className="relative left-1/2 w-[min(1280px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[var(--wall)]"
-      style={{ minHeight: WALL_MIN_HEIGHT }}
+      tabIndex={0}
+      role="region"
+      aria-label="The Wall"
+      className="relative left-1/2 w-[min(1280px,calc(100vw-2rem))] -translate-x-1/2 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-3xl bg-[var(--wall)] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground [&::-webkit-scrollbar]:hidden"
     >
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 aspect-[16/10] w-full rounded-t-3xl"
-      />
+      {/* The board is laid out 1280px wide on every screen, so every note and every piece of paint sits in the same
+          place everywhere, then shrunk to fit (--wall-scale, set in the page head). The paint sits over it at the
+          shrunk size, so pointer positions need no zoom maths. */}
+      <div className="relative w-max">
+        {/* Saved paint, under the writing. */}
+        <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+        <div className="relative" style={{ width: BOARD_W, minHeight: (BOARD_W * PAINT_H) / PAINT_W, zoom: "var(--wall-scale, 1)" }}>
+          {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
+          <div className={`transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
+        </div>
+        {painting && (
+          <PaintLayer
+            piece={piece}
+            tool={tool}
+            ink={ink}
+            saving={saving}
+            undone={undone}
+            onStrokes={setStrokes}
+            onFull={() => setFull(true)}
+          />
+        )}
+      </div>
       {pieces.length > 0 && (
         <p className="sr-only">
           {pieces.length} {pieces.length === 1 ? "piece" : "pieces"} of paint on this board.
         </p>
-      )}
-      {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
-      <div className={`relative transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
-
-      {painting && (
-        <PaintLayer
-          piece={piece}
-          tool={tool}
-          ink={ink}
-          saving={saving}
-          undone={undone}
-          onStrokes={setStrokes}
-          onFull={() => setFull(true)}
-        />
       )}
 
       {mounted &&
@@ -304,11 +313,13 @@ function PaintLayer({
     if (undone) redraw();
   }, [undone, redraw]);
 
+  // Both axes in the same unit, 1000 across the board, so a circle stays round; y stops at the board's bottom.
   const toPaint = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = ref.current!.getBoundingClientRect();
-    const x = Math.round(((e.clientX - r.left) / r.width) * PAINT_W);
-    const y = Math.round(((e.clientY - r.top) / r.height) * PAINT_H);
-    return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), PAINT_H)];
+    const unit = PAINT_W / r.width;
+    const x = Math.round((e.clientX - r.left) * unit);
+    const y = Math.round((e.clientY - r.top) * unit);
+    return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), MAX_Y, Math.floor(r.height * unit))];
   };
 
   // Adds a point to the stroke being painted and draws just that point.
@@ -378,7 +389,7 @@ function PaintLayer({
       onLostPointerCapture={up}
       onContextMenu={(e) => e.preventDefault()}
       style={{ cursor: tool === "spray" ? SPRAY_CURSOR : "crosshair" }}
-      className={`absolute inset-x-0 top-0 z-10 aspect-[16/10] w-full touch-none select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
+      className={`absolute inset-0 z-10 h-full w-full touch-none select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
     />
   );
 }
