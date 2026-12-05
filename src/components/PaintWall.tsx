@@ -490,7 +490,7 @@ function PaintLayer({
     if (e.pointerType === "touch") {
       // The first finger of a fresh touch: forget any finger whose lift was lost, and end its stroke (kept as paint).
       if (e.isPrimary) {
-        if (live.current) end();
+        if (live.current && touches.current.has(live.current.pointerId)) end();
         touches.current.clear();
         if (pinching.current) unpinch();
       }
