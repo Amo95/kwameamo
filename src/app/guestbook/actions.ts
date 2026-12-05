@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createHmac } from "node:crypto";
 import { isReaction } from "@/lib/reactions";
-import { isDeco, isHand } from "@/lib/wall-style";
+import { isBlank, isDeco, isHand } from "@/lib/wall-style";
 import { readBoard } from "@/lib/wall-data";
 import { boardFor } from "@/lib/boards";
 import { checkPiece, saveResult } from "@/lib/paint";
@@ -25,10 +25,10 @@ async function visitorHash(): Promise<string | null> {
   return createHmac("sha256", key).update(`wall:${ip}`).digest("hex");
 }
 
-/** One board of the visible notes, newest first, and where it sits among the boards. Never hidden notes. */
+/** One board of notes, oldest first, and where it sits among the boards. A hidden note comes back only as a blank. */
 export async function getNotes(requested?: string | string[]) {
   const { notes, board, boards, shown } = await readBoard(requested, false);
-  for (const note of notes) delete note.hidden_at;
+  for (const note of notes) if (!isBlank(note)) delete note.hidden_at;
   return { notes, board, boards, shown };
 }
 

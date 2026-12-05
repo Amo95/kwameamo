@@ -77,6 +77,36 @@ export function wallStyle(
   };
 }
 
+/** A hidden note's place on the board: about its size and tilt, in px, with nothing of what it said or who said it. */
+export type Blank = { id: string; blank: true; width: number; height: number; rotate: number; nudge: number };
+export const isBlank = (note: object): note is Blank => "blank" in note;
+
+// What WallWriting gives a note: at most 290px wide with 36px kept for its stickers, at least 92px tall, a 28px name
+// line, and the padding of a box or circle around the message. Letters are about half as wide as they are tall.
+const NOTE_MAX_W = 290;
+const STICKER_ROOM = 36;
+const NOTE_MIN_H = 92;
+const NAME_LINE = 28;
+const LETTER = 0.5;
+const DECO_PAD: Record<Deco, [number, number]> = { none: [0, 0], box: [24, 8], circle: [36, 16], underline: [0, 6], wavy: [0, 7] };
+
+export function blankFor(note: { id: string; name: string; message: string; hand?: string | null; deco?: string | null }): Blank {
+  const style = wallStyle(note.name, note.message, { hand: note.hand, deco: note.deco });
+  const [padX, padY] = DECO_PAD[style.deco];
+  const room = NOTE_MAX_W - STICKER_ROOM - padX;
+  const textW = Math.max(1, note.message.trim().length) * style.size * LETTER;
+  const leading = style.hand === "apple" || style.hand === "salt" ? 1.5 : 1.05;
+  const lines = Math.ceil(textW / room);
+  return {
+    id: note.id,
+    blank: true,
+    width: Math.round(Math.min(textW, room) + padX + STICKER_ROOM),
+    height: Math.round(Math.max(NOTE_MIN_H, lines * style.size * leading + padY + NAME_LINE)),
+    rotate: style.rotate,
+    nudge: style.nudge,
+  };
+}
+
 /** The word a picker tile writes: the message's first word, at most 10 letters, or "Akwaaba" before any. */
 export function tileWord(message: string): string {
   const word = message.trim().split(/\s+/)[0];

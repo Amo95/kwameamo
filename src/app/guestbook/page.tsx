@@ -6,6 +6,8 @@ import BoardIndex from "@/components/BoardIndex";
 import PaintWall from "@/components/PaintWall";
 import { readPaint } from "@/lib/wall-data";
 import { emptyWallText } from "@/lib/boards";
+import { isBlank } from "@/lib/wall-style";
+import type { GuestbookNote } from "@/lib/supabase";
 import { getNotes } from "./actions";
 
 export const metadata: Metadata = {
@@ -15,10 +17,11 @@ export const metadata: Metadata = {
 
 export default async function GuestbookPage({ searchParams }: { searchParams: Promise<{ board?: string | string[] }> }) {
   // `shown` counts the notes visitors see; the owner's hidden notes still hold their place on the boards.
-  const { notes, board, boards, shown: total } = await getNotes((await searchParams).board);
+  const { notes: places, board, boards, shown: total } = await getNotes((await searchParams).board);
   const paint = await readPaint(board, false);
+  const notes = places.filter((n): n is GuestbookNote => !isBlank(n));
   const empty = emptyWallText(notes.length, total);
-  const reactions =notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
+  const reactions = notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
 
   return (
     <>
@@ -65,9 +68,18 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
               message="Thanks for stopping by. Say hi, leave a tip, or tell me what to build next."
               name="James"
             />
-            {notes.map((note) => (
-              <StickyNote key={note.id} note={note} />
-            ))}
+            {/* Oldest first, so a new note goes at the end and none ever moves; a hidden one leaves its space. */}
+            {places.map((note) =>
+              isBlank(note) ? (
+                <div
+                  key={note.id}
+                  aria-hidden="true"
+                  style={{ width: note.width, height: note.height, rotate: `${note.rotate}deg`, translate: `0 ${note.nudge}px` }}
+                />
+              ) : (
+                <StickyNote key={note.id} note={note} />
+              ),
+            )}
           </div>
           <BoardIndex board={board} boards={boards} />
         </PaintWall>
