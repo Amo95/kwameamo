@@ -51,17 +51,10 @@ export default function HomeLoading() {
         <div className="flex h-[36px] items-center justify-end pr-4 pt-1.5 sm:h-[42px] sm:pr-10">
           <Skeleton className="h-5 w-44" />
         </div>
-        <div className="mt-2 flex flex-col items-center gap-2 py-1">
-          <Skeleton className="h-4 w-80 max-w-full" />
-          <Skeleton className="h-4 w-24 min-[428px]:hidden" />
-        </div>
-        <div className="mt-4 flex flex-col items-center gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-4 sm:gap-y-2">
-          <Skeleton className="h-7 w-48 rounded-full" />
-          <span className="flex gap-x-[18px] sm:gap-x-4">
-            <Skeleton className="my-[2.5px] h-4 w-10" />
-            <Skeleton className="my-[2.5px] h-4 w-12" />
-            <Skeleton className="my-[2.5px] h-4 w-14" />
-          </span>
+        <div className="mt-3 flex justify-center gap-x-[18px] sm:gap-x-4">
+          <Skeleton className="my-[2.5px] h-4 w-10" />
+          <Skeleton className="my-[2.5px] h-4 w-12" />
+          <Skeleton className="my-[2.5px] h-4 w-14" />
         </div>
         {/* The collage: the three pieces that are always there, placed like the real ones. A pile on phones. */}
         <div className="relative mx-auto mt-[22px] h-[208px] max-w-[330px] sm:hidden">
