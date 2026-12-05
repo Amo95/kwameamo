@@ -39,6 +39,27 @@ test("hasGps: a location written as XMP text", () => {
   assert.equal(hasGps(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, xmp.length + 2, ...xmp, 0xff, 0xd9])), true);
 });
 
+test("hasGps: a fill byte before the EXIF marker", () => {
+  const j = jpeg(tiff(0x8825));
+  assert.equal(hasGps(new Uint8Array([0xff, 0xd8, 0xff, ...j.subarray(2)])), true);
+});
+test("hasGps: EXIF after the first image ends (Motion Photos, extra images)", () => {
+  assert.equal(hasGps(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9, ...jpeg(tiff(0x8825))])), true);
+});
+test("hasGps: a PNG eXIf chunk after the image data", () => {
+  const p = png(tiff(0x8825));
+  const idat = [0, 0, 0, 1, ...ascii("IDAT"), 0, 0, 0, 0, 0];
+  assert.equal(hasGps(new Uint8Array([...p.subarray(0, 8), ...idat, ...p.subarray(8)])), true);
+});
+test("hasGps: an odd EXIF header", () => {
+  const t = tiff(0x8825);
+  assert.equal(hasGps(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, t.length + 8, ...ascii("Exif\0\xff"), ...t, 0xff, 0xd9])), true);
+});
+test("hasGps: a location written in any letter case (drones write GpsLatitude)", () => {
+  const xmp = ascii('<rdf:Description drone-dji:GpsLatitude="5.6"/>');
+  assert.equal(hasGps(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, xmp.length + 2, ...xmp, 0xff, 0xd9])), true);
+});
+
 test("monthLabel", () => {
   assert.equal(monthLabel("2026-03"), "March 2026");
   assert.equal(monthLabel("2025-12"), "December 2025");
@@ -78,6 +99,11 @@ test("lifeProblems: each kind of mistake is named", () => {
   }
   assert.ok(problems.some((p) => p.includes("empty")), "the empty place");
   assert.ok(!problems.some((p) => p.includes("Cape Coast")), "a good entry has no problem");
+});
+
+test("lifeProblems: a file name a web address can't carry", () => {
+  const problems = lifeProblems({ travel: [{ photo: "/travel/my photo#1.jpg", place: "Accra", month: "2026-01" }], gymPhotos: [], lifts: [] }, () => null);
+  assert.ok(problems.some((p) => p.includes("my photo#1.jpg") && p.includes("letters")), JSON.stringify(problems));
 });
 
 test("lifeProblems: nothing listed, nothing wrong", () => {

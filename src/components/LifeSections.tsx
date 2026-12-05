@@ -25,7 +25,7 @@ export function Gym() {
   return (
     <div id="gym">
       <h2 className={H2}>Gym</h2>
-      <p className={LINE}>Best lifts so far.</p>
+      {LIFTS.length > 0 && <p className={LINE}>Best lifts so far.</p>}
       {LIFTS.length > 0 && (
         <ul className="mt-4 grid grid-cols-3 gap-1.5">
           {LIFTS.map((lift) => (

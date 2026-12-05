@@ -17,12 +17,9 @@ export function monthLabel(month: string): string {
 }
 
 const text = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-// XMP is plain text, so a location written there is found by name.
-const xmpGps = (bytes: Uint8Array, from: number, to: number) => /GPS(Latitude|Longitude)/.test(new TextDecoder().decode(bytes.subarray(from, to)));
 
 // A TIFF block (what EXIF is): true when its first directory points to GPS data (tag 0x8825).
 function tiffGps(bytes: Uint8Array, start: number, end: number): boolean {
-  if (text(bytes, start, start + 6) === "Exif\0\0") start += 6;
   if (end - start < 8) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset + start, end - start);
   const order = text(bytes, start, start + 2);
@@ -39,45 +36,20 @@ function tiffGps(bytes: Uint8Array, start: number, end: number): boolean {
   return false;
 }
 
-/** Whether a JPEG, PNG or WebP still says where it was taken (EXIF GPS, or an XMP location). */
+/**
+ * Whether a JPEG, PNG or WebP still says where it was taken. It looks through the whole file, not just where the
+ * format says metadata goes, because phones and editors put it in many places (extra images after the first,
+ * chunks after the image data): every TIFF block (EXIF) anywhere is checked for GPS data, and the text for a
+ * location written by name in any letter case (XMP). A false alarm only means re-exporting the photo; a miss
+ * publishes where it was taken.
+ */
 export function hasGps(bytes: Uint8Array): boolean {
-  const n = bytes.length;
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
-    // JPEG: walk the segments up to the image data. APP1 holds EXIF or XMP.
-    for (let at = 2; at + 4 <= n && bytes[at] === 0xff; ) {
-      const marker = bytes[at + 1];
-      if (marker === 0xda || marker === 0xd9) break;
-      const end = Math.min(n, at + 2 + ((bytes[at + 2] << 8) | bytes[at + 3]));
-      if (marker === 0xe1 && (tiffGps(bytes, at + 4, end) || xmpGps(bytes, at + 4, end))) return true;
-      at = end;
-    }
-    return false;
+  for (let at = 0; at + 8 <= bytes.length; at++) {
+    const intel = bytes[at] === 0x49 && bytes[at + 1] === 0x49 && bytes[at + 2] === 0x2a && bytes[at + 3] === 0;
+    const motorola = bytes[at] === 0x4d && bytes[at + 1] === 0x4d && bytes[at + 2] === 0 && bytes[at + 3] === 0x2a;
+    if ((intel || motorola) && tiffGps(bytes, at, bytes.length)) return true;
   }
-  if (text(bytes, 0, 4) === "\x89PNG") {
-    // PNG: length, type, data, CRC. eXIf holds EXIF; iTXt can hold XMP.
-    for (let at = 8; at + 8 <= n; ) {
-      const size = ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
-      const type = text(bytes, at + 4, at + 8);
-      const end = Math.min(n, at + 8 + size);
-      if (type === "eXIf" && tiffGps(bytes, at + 8, end)) return true;
-      if (type === "iTXt" && xmpGps(bytes, at + 8, end)) return true;
-      if (type === "IDAT" || type === "IEND") break;
-      at = end + 4;
-    }
-    return false;
-  }
-  if (text(bytes, 0, 4) === "RIFF" && text(bytes, 8, 12) === "WEBP") {
-    // WebP: four-letter name, little-endian size, data padded to even.
-    for (let at = 12; at + 8 <= n; ) {
-      const size = (bytes[at + 4] | (bytes[at + 5] << 8) | (bytes[at + 6] << 16) | (bytes[at + 7] << 24)) >>> 0;
-      const type = text(bytes, at, at + 4);
-      const end = Math.min(n, at + 8 + size);
-      if (type === "EXIF" && tiffGps(bytes, at + 8, end)) return true;
-      if (type === "XMP " && xmpGps(bytes, at + 8, end)) return true;
-      at = end + (size % 2);
-    }
-  }
-  return false;
+  return /gps_?(latitude|longitude)/i.test(new TextDecoder("latin1").decode(bytes));
 }
 
 function isImage(bytes: Uint8Array): boolean {
@@ -91,6 +63,9 @@ function isImage(bytes: Uint8Array): boolean {
 function photoProblems(who: string, folder: string, photo: string, readPhoto: (path: string) => Uint8Array | null): string[] {
   if (!new RegExp(`^/${folder}/[^/]+$`).test(photo) || photo.includes("..")) {
     return [`${who}: the photo must be a file in public/${folder}/, written like "/${folder}/name.jpg" (got "${photo}").`];
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(photo.slice(folder.length + 2))) {
+    return [`${who}: rename ${photo} using only letters, numbers, dots, dashes and underscores, so the web address works.`];
   }
   if (!/\.(jpe?g|png|webp)$/i.test(photo)) {
     return [`${who}: ${photo} must be a JPEG, PNG or WebP. On iPhone, export it as JPEG (Most Compatible).`];
