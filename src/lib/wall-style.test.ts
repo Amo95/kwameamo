@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { blankFor } from "./wall-style.ts";
 import { inkFor, isDeco, isHand, sizeFor, tileWord, wallStyle } from "./wall-style.ts";
 
 test("wallStyle: same name and message give the same style", () => {
@@ -98,3 +99,27 @@ test("tileWord: the first word, at most 10 letters, Akwaaba when empty", () => {
   assert.equal(tileWord("Ɛyɛ dɛ"), "Ɛyɛ");
 });
 
+
+test("blankFor: a hidden note's space carries no name or message", () => {
+  const note = { id: "n1", name: "Secret Sam", message: "please hide this message", hand: null, deco: null };
+  const b = blankFor(note);
+  // Only its size: tilt and nudge change nothing in the layout, and they are hashes of the hidden text.
+  assert.deepEqual(Object.keys(b).sort(), ["blank", "height", "id", "width"]);
+  const json = JSON.stringify(b);
+  assert.ok(!json.includes("Secret") && !json.includes("hide"), json);
+});
+
+test("blankFor: sized about like the note it stands in for", () => {
+  const short = blankFor({ id: "a", name: "Ama", message: "hi!" });
+  const long = blankFor({ id: "b", name: "Ama", message: "x".repeat(100) });
+  assert.ok(long.height > short.height, `${long.height} > ${short.height}`);
+  for (const b of [short, long]) assert.ok(b.width <= 290 && b.width > 0 && b.height >= 92, JSON.stringify(b));
+});
+
+test("blankFor: a long name widens a short note, as its name line does on the wall", () => {
+  const short = blankFor({ id: "a", name: "Ama", message: "hi!" });
+  const named = blankFor({ id: "b", name: "Kwabena Owusu-Ansah", message: "hi!" });
+  assert.ok(named.width >= 200, `${named.width}`);
+  assert.ok(named.width > short.width + 80, `${named.width} vs ${short.width}`);
+  assert.ok(blankFor({ id: "c", name: "x".repeat(30), message: "hi!" }).width <= 290);
+});

@@ -14,13 +14,17 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { addPaint } from "@/app/guestbook/actions";
-import { MAX_POINTS, MAX_STROKES, PAINT_H, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
+import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
+import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
-// The wall's paint area: 16:10, as wide as the wall, at its top. The wall is always at least that tall.
-const WALL_MIN_HEIGHT = `calc(min(1280px, 100vw - 2rem) * ${PAINT_H / PAINT_W})`;
 const SPRAY_EVERY_MS = 16;
+
+// Set when a visitor adds a note (AddNoteModal fires "wall:note-added"), so the wall scrolls to it once it arrives:
+// kept outside the component, since adding from an older board moves to the newest one and mounts a new wall.
+let newNote = false;
+if (typeof window !== "undefined") window.addEventListener("wall:note-added", () => (newNote = true));
 // A small spray can with its nozzle (top left) as the hot spot; touch shows no cursor.
 const SPRAY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="#1c1c1c" stroke-width="1.6" stroke-linecap="round"><rect x="13" y="12" width="10" height="17" rx="2.5" fill="#fff"/><path d="M15.5 12V8h5v4M14 6h3"/></g><g fill="#1c1c1c"><circle cx="9" cy="5" r="1"/><circle cx="6" cy="3" r="1"/><circle cx="5" cy="7" r="1"/><circle cx="3" cy="4" r="1"/></g></svg>',
@@ -28,12 +32,15 @@ const SPRAY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 
 const noSubscribe = () => () => {};
 
-/** Sizes a canvas to its CSS width and the screen's pixel ratio, scaled so drawing happens in paint units. */
+/**
+ * Sizes a canvas to its CSS size and the screen's pixel ratio, scaled so drawing happens in paint units: 1000 across
+ * the width, and the same unit down.
+ */
 export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const width = canvas.clientWidth;
   const ratio = window.devicePixelRatio || 1;
   canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(width * (PAINT_H / PAINT_W) * ratio);
+  canvas.height = Math.round(canvas.clientHeight * ratio);
   const ctx = canvas.getContext("2d");
   const scale = (width / PAINT_W) * ratio;
   ctx?.setTransform(scale, 0, 0, scale, 0, 0);
@@ -47,7 +54,20 @@ type Piece = { id: string; strokes: Stroke[] };
  * paint area that takes the pointer, and a toolbar. Saved paint is drawn once, then again only when the wall changes
  * size or the theme changes.
  */
-export default function PaintWall({ board, pieces, ready, children }: { board: number; pieces: PaintPiece[]; ready: boolean; children: ReactNode }) {
+export default function PaintWall({
+  board,
+  notes,
+  pieces,
+  ready,
+  children,
+}: {
+  board: number;
+  /** How many real notes are on this board: when it grows after a visitor adds one, the wall scrolls to it. */
+  notes: number;
+  pieces: PaintPiece[];
+  ready: boolean;
+  children: ReactNode;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wallRef = useRef<HTMLDivElement>(null);
   const paintButton = useRef<HTMLButtonElement>(null);
@@ -58,7 +78,9 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
 
   const piece = useRef<Piece>({ id: "", strokes: [] });
   const [painting, setPainting] = useState(false);
+  // The last of Pen or Spray picked, so switching to Move and back keeps it.
   const [tool, setTool] = useState<Tool>("spray");
+  const [moving, setMoving] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
   const [undone, setUndone] = useState(0);
@@ -74,7 +96,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     let stop = () => {};
     const draw = () => {
       const inks = themeInks();
-      const key = `${canvas.clientWidth}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
+      const key = `${canvas.clientWidth}:${canvas.clientHeight}:${window.devicePixelRatio}:${Object.values(inks).join()}`;
       if (key === drawn) return;
       drawn = key;
       stop();
@@ -96,7 +118,7 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     const resize = new ResizeObserver(later);
     resize.observe(canvas);
     const theme = new MutationObserver(draw);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => {
       stop();
       clearTimeout(timer);
@@ -164,6 +186,21 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
     return () => window.removeEventListener("keydown", onKey);
   }, [painting, saving, leave]);
 
+  // The newest note is last on the board: bring it into the middle of the wall. The browser works out where it is,
+  // since engines disagree on positions inside a zoomed element; the page moves only if the note is off screen.
+  const seen = useRef(-1);
+  useEffect(() => {
+    const grew = notes > seen.current;
+    seen.current = notes;
+    const wall = wallRef.current;
+    if (!grew || !newNote || !wall) return;
+    newNote = false;
+    const last = [...wall.querySelectorAll("article")].at(-1);
+    if (!last || wall.scrollWidth <= wall.clientWidth) return;
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    last.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "auto" });
+  }, [notes]);
+
   // Back to the Paint button after leaving, for keyboard users.
   const wasPainting = useRef(false);
   useEffect(() => {
@@ -172,34 +209,43 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
   }, [painting]);
 
   return (
+    // The wall: as wide as the screen allows, up to 1280px. When the board is wider than that (phones), the wall
+    // scrolls sideways inside itself; the page never does.
     <div
       ref={wallRef}
-      className="relative left-1/2 w-[min(1280px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[var(--wall)]"
-      style={{ minHeight: WALL_MIN_HEIGHT }}
+      tabIndex={0}
+      role="region"
+      aria-label="The Wall"
+      style={{ width: WALL_WIDTH }}
+      className="relative left-1/2 -translate-x-1/2 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-3xl bg-[var(--wall)] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground [&::-webkit-scrollbar]:hidden"
     >
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 aspect-[16/10] w-full rounded-t-3xl"
-      />
+      {/* The board is laid out 1280px wide on every screen, so every note and every piece of paint sits in the same
+          place everywhere, then shrunk to fit (--wall-scale, set in the page head). The paint sits over it at the
+          shrunk size, so pointer positions need no zoom maths. */}
+      <div className="relative w-max">
+        {/* Saved paint, under the writing. */}
+        <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+        <div className="relative" style={BOARD_STYLE}>
+          {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
+          <div className={`transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
+        </div>
+        {painting && (
+          <PaintLayer
+            piece={piece}
+            tool={tool}
+            moving={moving}
+            ink={ink}
+            saving={saving}
+            undone={undone}
+            onStrokes={setStrokes}
+            onFull={() => setFull(true)}
+          />
+        )}
+      </div>
       {pieces.length > 0 && (
         <p className="sr-only">
           {pieces.length} {pieces.length === 1 ? "piece" : "pieces"} of paint on this board.
         </p>
-      )}
-      {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
-      <div className={`relative transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
-
-      {painting && (
-        <PaintLayer
-          piece={piece}
-          tool={tool}
-          ink={ink}
-          saving={saving}
-          undone={undone}
-          onStrokes={setStrokes}
-          onFull={() => setFull(true)}
-        />
       )}
 
       {mounted &&
@@ -219,13 +265,16 @@ export default function PaintWall({ board, pieces, ready, children }: { board: n
             </button>
             {painting && (
               <PaintToolbar
-                tool={tool}
+                tool={moving ? "move" : tool}
                 ink={ink}
                 canUndo={strokes > 0}
                 saving={saving}
                 full={full}
                 error={error}
-                onTool={setTool}
+                onTool={(mode) => {
+                  setMoving(mode === "move");
+                  if (mode !== "move") setTool(mode);
+                }}
                 onInk={setInk}
                 onUndo={undo}
                 onCancel={leave}
@@ -248,6 +297,7 @@ type Live = { stroke: Stroke; index: number; pointerId: number; x: number; y: nu
 function PaintLayer({
   piece,
   tool,
+  moving,
   ink,
   saving,
   undone,
@@ -256,6 +306,8 @@ function PaintLayer({
 }: {
   piece: RefObject<Piece>;
   tool: Tool;
+  /** Move: the finger scrolls the wall and the page instead of painting. */
+  moving: boolean;
   ink: string;
   saving: boolean;
   undone: number;
@@ -284,15 +336,17 @@ function PaintLayer({
     const canvas = ref.current;
     if (!canvas) return;
     redraw();
-    let width = canvas.clientWidth;
+    // Re-fit when the board changes size either way (a late font can make it taller), or strokes land off the pointer.
+    let size = `${canvas.clientWidth}:${canvas.clientHeight}`;
     const resize = new ResizeObserver(() => {
-      if (canvas.clientWidth === width) return;
-      width = canvas.clientWidth;
+      const now = `${canvas.clientWidth}:${canvas.clientHeight}`;
+      if (now === size) return;
+      size = now;
       redraw();
     });
     resize.observe(canvas);
     const theme = new MutationObserver(redraw);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => {
       resize.disconnect();
       theme.disconnect();
@@ -304,11 +358,13 @@ function PaintLayer({
     if (undone) redraw();
   }, [undone, redraw]);
 
+  // Both axes in the same unit, 1000 across the board, so a circle stays round; y stops at the board's bottom.
   const toPaint = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = ref.current!.getBoundingClientRect();
-    const x = Math.round(((e.clientX - r.left) / r.width) * PAINT_W);
-    const y = Math.round(((e.clientY - r.top) / r.height) * PAINT_H);
-    return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), PAINT_H)];
+    const unit = PAINT_W / r.width;
+    const x = Math.round((e.clientX - r.left) * unit);
+    const y = Math.round((e.clientY - r.top) * unit);
+    return [Math.min(Math.max(x, 0), PAINT_W), Math.min(Math.max(y, 0), MAX_Y, Math.floor(r.height * unit))];
   };
 
   // Adds a point to the stroke being painted and draws just that point.
@@ -325,7 +381,7 @@ function PaintLayer({
   };
 
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (moving || saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const list = piece.current.strokes;
     if (list.length >= MAX_STROKES || pointCount(list) >= MAX_POINTS) {
       onFull();
@@ -377,8 +433,11 @@ function PaintLayer({
       onPointerCancel={up}
       onLostPointerCapture={up}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ cursor: tool === "spray" ? SPRAY_CURSOR : "crosshair" }}
-      className={`absolute inset-x-0 top-0 z-10 aspect-[16/10] w-full touch-none select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
+      style={{
+        cursor: moving ? "grab" : tool === "spray" ? SPRAY_CURSOR : "crosshair",
+        touchAction: moving ? "pan-x pan-y" : "none",
+      }}
+      className={`absolute inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
     />
   );
 }

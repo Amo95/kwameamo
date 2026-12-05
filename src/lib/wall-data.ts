@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BOARD_SIZE, boardFor, onBoard } from "@/lib/boards";
 import { LOAD_PIECES, mergeOldestFirst, withinBudget, type PaintPiece } from "@/lib/paint";
+import { blankFor, type Blank } from "@/lib/wall-style";
 import type { GuestbookNote } from "@/lib/supabase";
 
 // Reading the Wall, kept out of the "use server" file: server actions are public endpoints, and only the owner page may
@@ -19,15 +20,21 @@ const COLUMN_SETS = [
   "id, name, message, colour, created_at, likes",
 ];
 
+type Board<N> = { notes: N[]; board: number; boards: number; total: number; shown: number; hiddenReady: boolean };
+
 /**
- * One board of notes, newest first, and where it sits among the boards. `total` counts every note, hidden or not, so
- * boards never shift; `shown` counts the notes visitors see. At most three counts and 30 rows.
+ * One board of notes, oldest first, so a new note goes at the end and no note ever moves; and where the board sits
+ * among the boards. Visitors get a blank in place of each hidden note, with nothing of what it said; the owner gets
+ * every note. `total` counts every note, hidden or not, so boards never shift; `shown` counts the notes visitors see.
+ * At most three counts and 30 rows.
  */
-export async function readBoard(requested: string | string[] | undefined, includeHidden: boolean) {
+export async function readBoard(requested: string | string[] | undefined, includeHidden: true): Promise<Board<GuestbookNote>>;
+export async function readBoard(requested: string | string[] | undefined, includeHidden: false): Promise<Board<GuestbookNote | Blank>>;
+export async function readBoard(requested: string | string[] | undefined, includeHidden: boolean): Promise<Board<GuestbookNote | Blank>> {
   const { count, error: countError } = await supabaseAdmin.from("guestbook").select("id", { count: "exact", head: true });
   if (countError) {
     console.error("Error counting notes:", countError);
-    return { notes: [] as GuestbookNote[], board: 1, boards: 1, total: 0, shown: 0, hiddenReady: false };
+    return { notes: [], board: 1, boards: 1, total: 0, shown: 0, hiddenReady: false };
   }
   const total = count ?? 0;
   const { board, boards, offset } = boardFor(total, requested);
@@ -53,7 +60,7 @@ export async function readBoard(requested: string | string[] | undefined, includ
     else hidden = res.count ?? 0;
   }
 
-  const notes = onBoard((data ?? []) as unknown as GuestbookNote[], includeHidden).reverse();
+  const notes = onBoard((data ?? []) as unknown as GuestbookNote[], includeHidden, blankFor);
   return { notes, board, boards, total, shown: total - hidden, hiddenReady };
 }
 

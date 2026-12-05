@@ -28,10 +28,11 @@ test("boardLinks: past 7, first, last and the neighbours of the current board", 
   assert.deepEqual(boardLinks(3, 20), [1, 2, 3, 4, "gap", 20]);
 });
 
-test("onBoard: hidden notes drop out but never change the board's rows", () => {
+test("onBoard: a hidden note keeps its place as a blank, so no note moves", () => {
   const rows = [{ id: "a", hidden_at: null }, { id: "b", hidden_at: "2026-12-04T10:00:00Z" }, { id: "c" }];
-  assert.deepEqual(onBoard(rows, false).map((r) => r.id), ["a", "c"]);
-  assert.deepEqual(onBoard(rows, true).map((r) => r.id), ["a", "b", "c"]);
+  const blank = (r: { id: string }) => ({ id: r.id, blank: true as const });
+  assert.deepEqual(onBoard(rows, false, blank), [rows[0], { id: "b", blank: true }, rows[2]]);
+  assert.deepEqual(onBoard(rows, true, blank), rows);
 });
 
 test("emptyWallText: 'be the first' only when the whole Wall is empty", () => {

@@ -93,7 +93,8 @@ export default async function OwnerPage({ searchParams }: { searchParams: Promis
 
       <h2 className="mt-5 text-[14px] font-semibold text-foreground">Notes</h2>
       <ul className="mt-2">
-        {notes.map((note) => (
+        {/* Newest first, like the paint above: the newest notes are the likeliest to need hiding. */}
+        {[...notes].reverse().map((note) => (
           <li key={note.id} className="flex items-center gap-4 border-t border-border py-3">
             <div className={`min-w-0 flex-1 ${note.hidden_at ? "opacity-50" : ""}`}>
               <p className="text-[14px] text-foreground [overflow-wrap:anywhere]">

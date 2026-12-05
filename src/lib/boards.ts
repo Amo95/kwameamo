@@ -11,10 +11,10 @@ export function boardFor(total: number, requested: string | string[] | undefined
   return { board, boards, offset: (board - 1) * BOARD_SIZE };
 }
 
-/** A board's rows as shown: hidden notes drop out after the board's rows are read, so they still hold their place and
- * no note moves to another board. The owner sees them all. */
-export function onBoard<T extends { hidden_at?: string | null }>(rows: T[], includeHidden: boolean): T[] {
-  return includeHidden ? rows : rows.filter((r) => !r.hidden_at);
+/** A board's rows as shown: each hidden note becomes `blank(row)` in its place, so no note moves, on the board or to
+ * another board, and paint stays on the note it was drawn on. The owner sees them all. */
+export function onBoard<T extends { hidden_at?: string | null }, B>(rows: T[], includeHidden: boolean, blank: (row: T) => B): (T | B)[] {
+  return includeHidden ? rows : rows.map((r) => (r.hidden_at ? blank(r) : r));
 }
 
 /** What an empty board says: "be the first" only when nothing on the whole Wall shows, null when the board has notes.

@@ -79,6 +79,8 @@ export default function AddNoteModal({ onClose }: AddNoteModalProps) {
       else {
         // New notes land on the newest board, so leave an older one to see it.
         if (new URLSearchParams(window.location.search).has("board")) router.push("/guestbook");
+        // The wall scrolls to the new note once it arrives.
+        window.dispatchEvent(new Event("wall:note-added"));
         onClose();
       }
     });

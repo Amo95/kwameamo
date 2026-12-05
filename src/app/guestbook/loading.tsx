@@ -1,5 +1,5 @@
 import Skeleton from "@/components/Skeleton";
-import { PAINT_H, PAINT_W } from "@/lib/paint";
+import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
 
 // The Wall's shape while it loads: the header, then the wall itself at its real size, with lines of writing in
 // different lengths and tilts, the pinned note first.
@@ -28,14 +28,14 @@ export default function GuestbookLoading() {
           <Skeleton className="h-[27px] w-24 rounded-full" />
         </div>
       </div>
-      <div
-        className="relative left-1/2 w-[min(1280px,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[var(--wall)]"
-        style={{ minHeight: `calc(min(1280px, 100vw - 2rem) * ${PAINT_H / PAINT_W})` }}
-      >
-        <div className="flex flex-wrap items-center justify-center gap-x-[18px] gap-y-4 px-3.5 py-6 sm:gap-x-[30px] sm:gap-y-3.5 sm:px-8 sm:py-10">
-          {LINES.map(([w, h, tilt], i) => (
-            <Skeleton key={i} className={`${w} ${h} ${tilt} max-w-full rounded-lg`} />
-          ))}
+      {/* The same board as the wall: 1280px wide on every screen, shrunk by --wall-scale (set in the page head). */}
+      <div style={{ width: WALL_WIDTH }} className="relative left-1/2 -translate-x-1/2 overflow-hidden rounded-3xl bg-[var(--wall)]">
+        <div style={BOARD_STYLE}>
+          <div className="flex flex-wrap items-center justify-center gap-x-[30px] gap-y-3.5 px-8 py-10">
+            {LINES.map(([w, h, tilt], i) => (
+              <Skeleton key={i} className={`${w} ${h} ${tilt} rounded-lg`} />
+            ))}
+          </div>
         </div>
       </div>
     </section>
