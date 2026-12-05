@@ -186,8 +186,8 @@ export default function PaintWall({
     return () => window.removeEventListener("keydown", onKey);
   }, [painting, saving, leave]);
 
-  // Back to the Paint button after leaving, for keyboard users.
-  // The newest note is last on the board: bring it into the middle of the wall, sideways only, never the page.
+  // The newest note is last on the board: bring it into the middle of the wall. The browser works out where it is,
+  // since engines disagree on positions inside a zoomed element; the page moves only if the note is off screen.
   const seen = useRef(-1);
   useEffect(() => {
     const grew = notes > seen.current;
@@ -197,12 +197,11 @@ export default function PaintWall({
     newNote = false;
     const last = [...wall.querySelectorAll("article")].at(-1);
     if (!last || wall.scrollWidth <= wall.clientWidth) return;
-    const a = last.getBoundingClientRect();
-    const w = wall.getBoundingClientRect();
     const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    wall.scrollTo({ left: wall.scrollLeft + a.left - w.left - (w.width - a.width) / 2, behavior: smooth ? "smooth" : "auto" });
+    last.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, [notes]);
 
+  // Back to the Paint button after leaving, for keyboard users.
   const wasPainting = useRef(false);
   useEffect(() => {
     if (painting) wasPainting.current = true;

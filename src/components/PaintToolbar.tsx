@@ -135,10 +135,19 @@ export default function PaintToolbar({ tool, ink, canUndo, saving, full, error, 
         <button
           type="button"
           onClick={onDone}
+          aria-busy={saving}
           disabled={!canUndo || saving}
           className="h-10 rounded-full bg-foreground px-3 text-[13px] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50 sm:h-11 sm:px-5"
         >
-          {saving ? "Saving…" : "Done"}
+          {/* Phones keep the word Done while saving, so the toolbar never rewraps; the button dims instead. */}
+          {saving ? (
+            <>
+              <span className="sm:hidden">Done</span>
+              <span className="hidden sm:inline">Saving…</span>
+            </>
+          ) : (
+            "Done"
+          )}
         </button>
       </div>
     </div>

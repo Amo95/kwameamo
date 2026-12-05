@@ -76,7 +76,7 @@ export default async function GuestbookPage({ searchParams }: { searchParams: Pr
                 <div
                   key={note.id}
                   aria-hidden="true"
-                  style={{ width: note.width, height: note.height, rotate: `${note.rotate}deg`, translate: `0 ${note.nudge}px` }}
+                  style={{ width: note.width, height: note.height }}
                 />
               ) : (
                 <StickyNote key={note.id} note={note} />
