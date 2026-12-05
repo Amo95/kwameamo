@@ -55,6 +55,12 @@
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 
+  /* Pieces that reach the window's edges (the hero's guide lines) never make the page scroll sideways. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   ::selection {
     background-color: var(--color-foreground);
     color: var(--color-background);

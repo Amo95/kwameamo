@@ -11,6 +11,8 @@ import StreakIntro from "@/components/StreakIntro";
 import ProjectRef from "@/components/ProjectRef";
 import { CompanyRef, Prose } from "@/components/InlineRef";
 import { projectBySlug } from "@/lib/projects";
+import { newestNote } from "@/lib/wall-data";
+import HomeHero from "@/components/HomeHero";
 
 async function loadGitHub() {
   const [contributions, activity] = await Promise.all([fetchContributions("amo95"), getLatestActivity()]);
@@ -31,7 +33,7 @@ const H2 = "font-mono text-[11.5px] font-medium uppercase tracking-[0.08em] text
 const QUIET_LINK = "text-muted transition-colors hover:text-foreground";
 
 export default async function Home() {
-  const [region, github, posts] = await Promise.all([getVisitorRegion(), loadGitHub(), fetchMediumPosts()]);
+  const [region, github, posts, note] = await Promise.all([getVisitorRegion(), loadGitHub(), fetchMediumPosts(), newestNote()]);
   const badgeText = getBadgeText(region);
   return (
     <>
@@ -40,22 +42,7 @@ export default async function Home() {
       )}
       <section className="flex flex-col gap-10 animate-fade-in-up sm:gap-12">
         {/* Who I am */}
-        <header>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl lg:text-4xl">James Kwame Amo</h1>
-          <p className="mt-2 text-[15px] font-medium text-foreground sm:text-[16px]">Backend Software Engineer</p>
-          <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">
-            Building scalable systems in fintech and investment banking.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px]">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-panel px-3 py-1 text-muted">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-500" />
-              Accra, Ghana · {badgeText}
-            </span>
-            <Link href="mailto:kwame.amo.james@gmail.com" className={QUIET_LINK}>Email</Link>
-            <Link href="https://github.com/amo95" target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>GitHub</Link>
-            <Link href="https://linkedin.com/in/james-amo" target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>LinkedIn</Link>
-          </div>
-        </header>
+        <HomeHero badgeText={badgeText} github={github} note={note} />
 
         {/* What I do now, in words: companies open their site, projects open their details. */}
         <div id="now">
