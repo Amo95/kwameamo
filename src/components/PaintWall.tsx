@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -17,6 +18,7 @@ import { addPaint } from "@/app/guestbook/actions";
 import { MAX_POINTS, MAX_STROKES, MAX_Y, PAINT_W, drawInFrames, pointCount, type PaintPiece, type Stroke, type Tool } from "@/lib/paint";
 import { drawPiece, drawStroke, themeInks } from "@/lib/paint-draw";
 import { BOARD_STYLE, WALL_WIDTH } from "@/lib/wall-scale";
+import { STRAY_MS, canvasRatio, clampZoom, pinchScroll } from "@/lib/wall-zoom";
 import PaintToolbar, { SprayIcon } from "./PaintToolbar";
 
 const SPRAY_EVERY_MS = 16;
@@ -38,9 +40,10 @@ const noSubscribe = () => () => {};
  */
 export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const width = canvas.clientWidth;
-  const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(canvas.clientHeight * ratio);
+  const ratio = canvasRatio(width, canvas.clientHeight, window.devicePixelRatio || 1);
+  // Rounded down, so the canvas never passes the pixel cap.
+  canvas.width = Math.floor(width * ratio);
+  canvas.height = Math.floor(canvas.clientHeight * ratio);
   const ctx = canvas.getContext("2d");
   const scale = (width / PAINT_W) * ratio;
   ctx?.setTransform(scale, 0, 0, scale, 0, 0);
@@ -48,6 +51,12 @@ export function fitCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D |
 }
 
 type Piece = { id: string; strokes: Stroke[] };
+
+/** The screen's middle, kept inside the wall: the point a zoom-out holds still. */
+function middle(wall: HTMLElement): Point {
+  const r = wall.getBoundingClientRect();
+  return [Math.min(Math.max(window.innerWidth / 2, r.left), r.right), Math.min(Math.max(window.innerHeight / 2, r.top), r.bottom)];
+}
 
 /**
  * The wall itself, with the board's paint drawn under the writing, and paint mode: a Paint button, a layer over the
@@ -70,6 +79,7 @@ export default function PaintWall({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wallRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const paintButton = useRef<HTMLButtonElement>(null);
   // The toolbar and Paint button are portalled to <body>: the wall sits inside transformed parents, which would pin
   // `position: fixed` to them instead of the screen.
@@ -78,9 +88,11 @@ export default function PaintWall({
 
   const piece = useRef<Piece>({ id: "", strokes: [] });
   const [painting, setPainting] = useState(false);
-  // The last of Pen or Spray picked, so switching to Move and back keeps it.
+  // The last of Pen or Spray picked, so switching between them keeps it.
   const [tool, setTool] = useState<Tool>("spray");
-  const [moving, setMoving] = useState(false);
+  // The pinch zoom over the fit scale: kept in a ref so a pinch doesn't re-render; the state only shows Fit.
+  const zoom = useRef(1);
+  const [zoomed, setZoomed] = useState(false);
   const [ink, setInk] = useState("yellow");
   const [strokes, setStrokes] = useState(0);
   const [undone, setUndone] = useState(0);
@@ -132,12 +144,60 @@ export default function PaintWall({
     setStrokes(0);
     setFull(false);
     setError("");
+    setZoomed(false);
     setPainting(true);
     const wall = wallRef.current;
     if (wall) {
       const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: wall.getBoundingClientRect().top + window.scrollY - 88, behavior: smooth ? "smooth" : "auto" });
     }
+  };
+
+  // Zooms the board inside the wall. Given the point between the fingers before and after, scrolls the wall sideways
+  // and the page up and down so the board point under it stays under it. Sets no React state, so the leave reset can
+  // use it from an effect.
+  const zoomBoard = useCallback((target: number, from?: Point, to?: Point) => {
+    const wall = wallRef.current;
+    const board = boardRef.current;
+    if (!wall || !board) return;
+    const fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--wall-scale")) || 1;
+    const next = clampZoom(target, fit);
+    const rect = wall.getBoundingClientRect();
+    // A plain number while zoomed, as iOS may refuse calc() in zoom; at fit, the variable, so the board follows the
+    // screen's size again.
+    board.style.zoom = next > 1 ? String(fit * next) : BOARD_STYLE.zoom;
+    if (from && to) {
+      const s = pinchScroll({
+        scrollLeft: wall.scrollLeft,
+        scrollY: window.scrollY,
+        wallLeft: rect.left,
+        wallTop: rect.top,
+        ratio: next / zoom.current,
+        from,
+        to,
+      });
+      wall.scrollLeft = s.scrollLeft;
+      window.scrollTo({ top: s.scrollY, behavior: "instant" });
+    }
+    zoom.current = next;
+  }, []);
+
+  // As zoomBoard, and shows Fit only while zoomed in.
+  const applyZoom = useCallback(
+    (target: number, from?: Point, to?: Point) => {
+      const was = zoom.current;
+      zoomBoard(target, from, to);
+      if (zoom.current > 1 !== was > 1) setZoomed(zoom.current > 1);
+    },
+    [zoomBoard],
+  );
+
+  // Zooms all the way out about the screen's middle (kept inside the wall), so the wall stays in view.
+  const fit = () => {
+    const wall = wallRef.current;
+    if (!wall) return;
+    const c = middle(wall);
+    applyZoom(1, c, c);
   };
 
   const leave = useCallback(() => {
@@ -201,8 +261,21 @@ export default function PaintWall({
     last.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "auto" });
   }, [notes]);
 
-  // Back to the Paint button after leaving, for keyboard users.
+  // After leaving: the wall back to fit about the screen's middle, so the new paint stays in view. It resets as the
+  // paint layer goes, so a piece being saved never blinks out, and before the screen paints, so no zoomed frame shows
+  // and saved paint never draws at the zoomed size. start() hides Fit again.
   const wasPainting = useRef(false);
+  useLayoutEffect(() => {
+    const wall = wallRef.current;
+    if (painting || !wasPainting.current || !wall) return;
+    const c = middle(wall);
+    zoomBoard(1, c, c);
+    // A drag while zoomed may have scrolled the page past the wall's top: bring it back into view.
+    const top = wall.getBoundingClientRect().top;
+    if (top < 0) window.scrollTo({ top: top + window.scrollY - 88, behavior: "instant" });
+  }, [painting, zoomBoard]);
+
+  // Back to the Paint button after leaving, for keyboard users.
   useEffect(() => {
     if (painting) wasPainting.current = true;
     else if (wasPainting.current) paintButton.current?.focus();
@@ -225,7 +298,7 @@ export default function PaintWall({
       <div className="relative w-max">
         {/* Saved paint, under the writing. */}
         <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
-        <div className="relative" style={BOARD_STYLE}>
+        <div ref={boardRef} className="relative" style={BOARD_STYLE}>
           {/* While painting, the writing fades so the painter can see the paint, and ignores the pointer. */}
           <div className={`transition-opacity duration-200 ${painting ? "pointer-events-none opacity-40" : ""}`}>{children}</div>
         </div>
@@ -233,12 +306,12 @@ export default function PaintWall({
           <PaintLayer
             piece={piece}
             tool={tool}
-            moving={moving}
             ink={ink}
             saving={saving}
             undone={undone}
             onStrokes={setStrokes}
             onFull={() => setFull(true)}
+            onPinch={(from, to, scale) => applyZoom(zoom.current * scale, from, to)}
           />
         )}
       </div>
@@ -265,16 +338,15 @@ export default function PaintWall({
             </button>
             {painting && (
               <PaintToolbar
-                tool={moving ? "move" : tool}
+                tool={tool}
                 ink={ink}
                 canUndo={strokes > 0}
                 saving={saving}
                 full={full}
                 error={error}
-                onTool={(mode) => {
-                  setMoving(mode === "move");
-                  if (mode !== "move") setTool(mode);
-                }}
+                zoomed={zoomed}
+                onTool={setTool}
+                onFit={fit}
                 onInk={setInk}
                 onUndo={undo}
                 onCancel={leave}
@@ -288,36 +360,49 @@ export default function PaintWall({
   );
 }
 
-type Live = { stroke: Stroke; index: number; pointerId: number; x: number; y: number; timer?: ReturnType<typeof setInterval> };
+type Live = {
+  stroke: Stroke;
+  index: number;
+  pointerId: number;
+  x: number;
+  y: number;
+  start: number;
+  timer?: ReturnType<typeof setInterval>;
+};
+type Point = [number, number];
 
 /**
  * The layer over the paint area while painting. It draws only the piece being painted, and only what each new point
- * adds, so painting stays smooth however much is on the wall underneath.
+ * adds, so painting stays smooth however much is on the wall underneath. One finger paints; two pinch to zoom and
+ * drag, and nothing paints again until every finger has lifted.
  */
 function PaintLayer({
   piece,
   tool,
-  moving,
   ink,
   saving,
   undone,
   onStrokes,
   onFull,
+  onPinch,
 }: {
   piece: RefObject<Piece>;
   tool: Tool;
-  /** Move: the finger scrolls the wall and the page instead of painting. */
-  moving: boolean;
   ink: string;
   saving: boolean;
   undone: number;
   onStrokes: (n: number) => void;
   onFull: () => void;
+  /** The point between the fingers before and after (client px), and the finger distance now over before. */
+  onPinch: (from: Point, to: Point, scale: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const ctx = useRef<CanvasRenderingContext2D | null>(null);
   const inks = useRef<Record<string, string>>({});
   const live = useRef<Live | null>(null);
+  // Fingers down (client px), and whether they have pinched since all last lifted.
+  const touches = useRef(new Map<number, Point>());
+  const pinching = useRef(false);
 
   const redraw = useCallback(() => {
     const canvas = ref.current;
@@ -342,7 +427,8 @@ function PaintLayer({
       const now = `${canvas.clientWidth}:${canvas.clientHeight}`;
       if (now === size) return;
       size = now;
-      redraw();
+      // Not while pinching: nothing paints then, and re-fitting every frame would stutter. It re-fits once after.
+      if (!pinching.current) redraw();
     });
     resize.observe(canvas);
     const theme = new MutationObserver(redraw);
@@ -380,8 +466,40 @@ function PaintLayer({
     if (ctx.current) drawStroke(ctx.current, piece.current.id, l.index, l.stroke, inks.current, l.stroke.points.length / 2 - 1);
   };
 
+  // A second finger starts a pinch: it ends the first finger's stroke, and drops it if it had only just begun.
+  const startPinch = () => {
+    pinching.current = true;
+    const l = live.current;
+    if (!l || !touches.current.has(l.pointerId)) return;
+    end();
+    const list = piece.current.strokes;
+    if (performance.now() - l.start >= STRAY_MS || list.at(-1) !== l.stroke) return;
+    list.pop();
+    onStrokes(list.length);
+    redraw();
+  };
+
+  // The pinch is over: fit the canvas to the board's new size.
+  const unpinch = () => {
+    pinching.current = false;
+    redraw();
+  };
+
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (moving || saving || live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (saving) return;
+    if (e.pointerType === "touch") {
+      // The first finger of a fresh touch: forget any finger whose lift was lost, and end its stroke (kept as paint).
+      if (e.isPrimary) {
+        if (live.current && touches.current.has(live.current.pointerId)) end();
+        touches.current.clear();
+        if (pinching.current) unpinch();
+      }
+      touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if (touches.current.size > 1 && !pinching.current) startPinch();
+      if (pinching.current) return;
+    }
+    if (live.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const list = piece.current.strokes;
     if (list.length >= MAX_STROKES || pointCount(list) >= MAX_POINTS) {
       onFull();
@@ -391,7 +509,7 @@ function PaintLayer({
     const [x, y] = toPaint(e);
     const stroke: Stroke = { tool, ink, points: [] };
     list.push(stroke);
-    live.current = { stroke, index: list.length - 1, pointerId: e.pointerId, x, y };
+    live.current = { stroke, index: list.length - 1, pointerId: e.pointerId, x, y, start: performance.now() };
     onStrokes(list.length);
     add(x, y);
     // Spray keeps puffing while pressed, moving or not, so holding still builds up paint.
@@ -403,7 +521,25 @@ function PaintLayer({
     }
   };
 
+  // Zooms by how far the fingers spread, keeping the board under the point between them.
+  const pinchStep = ([a, b]: Point[], [c, d]: Point[]) => {
+    const was = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (was < 1) return;
+    const mid = (p: Point, q: Point): Point => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    onPinch(mid(a, b), mid(c, d), Math.hypot(c[0] - d[0], c[1] - d[1]) / was);
+  };
+
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const fingers = touches.current;
+    if (fingers.has(e.pointerId)) {
+      // Map order holds when a finger moves, so before[i] and after[i] are the same finger.
+      const before = [...fingers.values()];
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinching.current) {
+        if (before.length === 2) pinchStep(before, [...fingers.values()]);
+        return;
+      }
+    }
     const l = live.current;
     if (!l || e.pointerId !== l.pointerId) return;
     const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
@@ -420,6 +556,7 @@ function PaintLayer({
 
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (live.current?.pointerId === e.pointerId) end();
+    if (touches.current.delete(e.pointerId) && !touches.current.size && pinching.current) unpinch();
   };
 
   return (
@@ -433,11 +570,8 @@ function PaintLayer({
       onPointerCancel={up}
       onLostPointerCapture={up}
       onContextMenu={(e) => e.preventDefault()}
-      style={{
-        cursor: moving ? "grab" : tool === "spray" ? SPRAY_CURSOR : "crosshair",
-        touchAction: moving ? "pan-x pan-y" : "none",
-      }}
-      className={`absolute inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
+      style={{ cursor: tool === "spray" ? SPRAY_CURSOR : "crosshair" }}
+      className={`absolute touch-none inset-0 z-10 h-full w-full select-none rounded-3xl outline-dashed outline-2 -outline-offset-2 outline-foreground/35 [-webkit-touch-callout:none] ${saving ? "pointer-events-none" : ""}`}
     />
   );
 }
