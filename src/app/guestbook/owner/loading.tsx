@@ -1,6 +1,6 @@
 import Skeleton from "@/components/Skeleton";
 
-// Without this the Wall's own loading state (a grid of notes) would show here.
+// Without this the Wall's own loading state (a blank wall) would show here.
 export default function OwnerLoading() {
   return (
     <section className="mx-auto w-full max-w-xl rounded-3xl border border-border p-5 sm:p-6">
