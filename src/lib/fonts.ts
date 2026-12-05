@@ -1,5 +1,4 @@
 import {
-  Caveat,
   Gloria_Hallelujah,
   Homemade_Apple,
   Permanent_Marker,
@@ -7,10 +6,12 @@ import {
   Rubik_Spray_Paint,
   Sedgwick_Ave_Display,
 } from "next/font/google";
+import { hand } from "@/lib/hand-font";
 import type { Hand } from "@/lib/wall-style";
 
+export { hand };
+
 // The Wall's handwriting. Loaded only by the pages that use it.
-export const hand = Caveat({ subsets: ["latin"], weight: ["500", "600"], display: "swap" });
 const marker = Permanent_Marker({ subsets: ["latin"], weight: "400", display: "swap" });
 const gloria = Gloria_Hallelujah({ subsets: ["latin"], weight: "400", display: "swap" });
 const apple = Homemade_Apple({ subsets: ["latin"], weight: "400", display: "swap" });
