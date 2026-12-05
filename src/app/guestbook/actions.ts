@@ -5,12 +5,16 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createHmac } from "node:crypto";
 import { isReaction } from "@/lib/reactions";
-import type { GuestbookNote } from "@/lib/supabase";
+import { isDeco, isHand } from "@/lib/wall-style";
+import { readBoard } from "@/lib/wall-data";
+import { boardFor } from "@/lib/boards";
+import { checkPiece, saveResult } from "@/lib/paint";
 
 const COLOURS = ["yellow", "pink", "blue", "green", "purple"];
 const AVATAR_SEED = /^[a-z0-9]{1,16}$/;
 const NOTE_ID = /^[0-9a-f-]{36}$/i;
 const NOTES_PER_HOUR = 3;
+const PAINT_PER_HOUR = 5;
 
 // A keyed hash of the visitor's IP, only to limit notes per visitor. Null when there is no IP (local dev).
 async function visitorHash(): Promise<string | null> {
@@ -21,23 +25,11 @@ async function visitorHash(): Promise<string | null> {
   return createHmac("sha256", key).update(`wall:${ip}`).digest("hex");
 }
 
-// Never "*": the row also holds ip_hash, which must not reach the page.
-const NOTE_COLUMNS = "id, name, message, colour, created_at, likes, waves, fires, avatar";
-const OLD_COLUMNS = "id, name, message, colour, created_at, likes";
-
-export async function getNotes(): Promise<GuestbookNote[]> {
-  const query = (columns: string) =>
-    supabaseAdmin.from("guestbook").select(columns).order("created_at", { ascending: false }).limit(100);
-  let { data, error } = await query(NOTE_COLUMNS);
-  // Before supabase/2026-11-14-wall-reactions.sql has run there are no 👋, 🔥 or avatar columns: show the notes anyway.
-  if (error?.code === "42703") ({ data, error } = await query(OLD_COLUMNS));
-
-  if (error) {
-    console.error("Error fetching notes:", error);
-    return [];
-  }
-
-  return (data ?? []) as unknown as GuestbookNote[];
+/** One board of the visible notes, newest first, and where it sits among the boards. Never hidden notes. */
+export async function getNotes(requested?: string | string[]) {
+  const { notes, board, boards, shown } = await readBoard(requested, false);
+  for (const note of notes) delete note.hidden_at;
+  return { notes, board, boards, shown };
 }
 
 export async function addNote(formData: FormData) {
@@ -46,6 +38,8 @@ export async function addNote(formData: FormData) {
   const message = String(formData.get("message") ?? "").trim();
   const colour = String(formData.get("colour") ?? "");
   const avatar = String(formData.get("avatar") ?? "");
+  const hand = formData.get("hand");
+  const deco = formData.get("deco");
 
   if (!name || !message) {
     return { error: "Name and message are required" };
@@ -76,15 +70,20 @@ export async function addNote(formData: FormData) {
     }
   }
 
-  const { error } = await supabaseAdmin.from("guestbook").insert([
-    {
-      name,
-      message,
-      colour: COLOURS.includes(colour) ? colour : "yellow",
-      avatar: AVATAR_SEED.test(avatar) ? avatar : null,
-      ip_hash: ipHash,
-    },
-  ]);
+  const note = {
+    name,
+    message,
+    colour: COLOURS.includes(colour) ? colour : "yellow",
+    avatar: AVATAR_SEED.test(avatar) ? avatar : null,
+    ip_hash: ipHash,
+  };
+  let { error } = await supabaseAdmin
+    .from("guestbook")
+    .insert([{ ...note, hand: isHand(hand) ? hand : null, deco: isDeco(deco) ? deco : null }]);
+  // Before supabase/2026-12-04-wall-hands.sql has run there are no hand or deco columns: save the note without them.
+  if (error?.code === "PGRST204" || error?.code === "42703") {
+    ({ error } = await supabaseAdmin.from("guestbook").insert([note]));
+  }
 
   if (error) {
     console.error("Error adding note:", error);
@@ -107,4 +106,29 @@ export async function reactToNote(noteId: string, kind: string, on: boolean) {
   }
   revalidatePath("/guestbook");
   return { success: true, count: data };
+}
+
+/** Saves one piece of paint on a board. Everything in it is checked here, since anyone can call this. */
+export async function addPaint(input: unknown): Promise<{ error?: string; success?: true }> {
+  const { count, error: countError } = await supabaseAdmin.from("guestbook").select("id", { count: "exact", head: true });
+  if (countError) {
+    console.error("Error counting notes:", countError);
+    return { error: "That paint couldn't be saved." };
+  }
+  const checked = checkPiece(input, boardFor(count ?? 0, undefined).boards);
+  if ("error" in checked) return checked;
+  const { id, board, strokes } = checked.piece;
+
+  // The limit and the insert happen together in the database, so a burst of requests can't slip past the limit.
+  const { data, error } = await supabaseAdmin.rpc("add_wall_paint", {
+    p_id: id,
+    p_board: board,
+    p_strokes: strokes,
+    p_ip_hash: await visitorHash(),
+    p_per_hour: PAINT_PER_HOUR,
+  });
+  const result = saveResult(data, error?.code);
+  if (error && result.error !== "Paint isn't ready yet.") console.error("Error adding paint:", error);
+  if (result.success) revalidatePath("/guestbook");
+  return result;
 }

@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import StickyNote from "@/components/StickyNote";
-import NoteCard from "@/components/NoteCard";
+import WallWriting from "@/components/WallWriting";
 import AddNoteButton from "@/components/AddNoteButton";
+import BoardIndex from "@/components/BoardIndex";
+import PaintWall from "@/components/PaintWall";
+import { readPaint } from "@/lib/wall-data";
+import { emptyWallText } from "@/lib/boards";
 import { getNotes } from "./actions";
 
 export const metadata: Metadata = {
@@ -9,16 +13,12 @@ export const metadata: Metadata = {
   description: "Leave a note, say hi.",
 };
 
-// A fixed tilt per note, from -3 to +3 degrees, so notes never jump between renders.
-function rotationFor(id: string): number {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return ((Math.abs(hash) % 61) - 30) / 10;
-}
-
-export default async function GuestbookPage() {
-  const notes = await getNotes();
-  const reactions = notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
+export default async function GuestbookPage({ searchParams }: { searchParams: Promise<{ board?: string | string[] }> }) {
+  // `shown` counts the notes visitors see; the owner's hidden notes still hold their place on the boards.
+  const { notes, board, boards, shown: total } = await getNotes((await searchParams).board);
+  const paint = await readPaint(board, false);
+  const empty = emptyWallText(notes.length, total);
+  const reactions =notes.reduce((sum, n) => sum + (n.likes ?? 0) + (n.waves ?? 0) + (n.fires ?? 0), 0);
 
   return (
     <>
@@ -34,41 +34,44 @@ export default async function GuestbookPage() {
               👋
             </span>
           </p>
-          {notes.length > 0 && (
+          {total > 0 && (
             <p className="mt-3.5 flex flex-wrap justify-center gap-2 text-[12.5px] text-muted">
               <span className="rounded-full bg-panel px-3 py-1">
-                <b className="font-semibold text-foreground">{notes.length.toLocaleString("en-US")}</b> {notes.length === 1 ? "note" : "notes"}
+                <b className="font-semibold text-foreground">{total.toLocaleString("en-US")}</b> {total === 1 ? "note" : "notes"}
               </span>
               <span className="rounded-full bg-panel px-3 py-1">
                 <b className="font-semibold text-foreground">{reactions.toLocaleString("en-US")}</b> {reactions === 1 ? "reaction" : "reactions"}
               </span>
-              <span className="rounded-full bg-panel px-3 py-1">Newest first</span>
+              <span className="rounded-full bg-panel px-3 py-1">
+                {boards > 1 ? (
+                  <>
+                    Board <b className="font-semibold text-foreground">{board}</b> of {boards}
+                  </>
+                ) : (
+                  "Newest first"
+                )}
+              </span>
             </p>
           )}
         </div>
 
-        {/* Notes: each grows to fit its message; my note stays pinned first. */}
-        <div className="columns-1 gap-6 pt-2 sm:columns-2 lg:columns-3">
-          <div className="mb-6 break-inside-avoid">
-            <NoteCard
+        {/* The wall: wider than the page column, up to 1280px, so it fills the screen. Messages wrap like words on a
+            line, each in its own hand; my note stays first. The board's paint sits under the writing. */}
+        <PaintWall board={board} pieces={paint.pieces} ready={paint.ready}>
+          <div className="flex flex-wrap items-center justify-center gap-x-[18px] gap-y-4 px-3.5 py-6 sm:gap-x-[30px] sm:gap-y-3.5 sm:px-8 sm:py-10">
+            <WallWriting
               pinned
               colour="yellow"
               message="Thanks for stopping by. Say hi, leave a tip, or tell me what to build next."
               name="James"
-              avatar="james"
-              date="Pinned"
-              rotation={-1.6}
             />
+            {notes.map((note) => (
+              <StickyNote key={note.id} note={note} />
+            ))}
           </div>
-          {notes.map((note) => (
-            <div key={note.id} className="mb-6 break-inside-avoid">
-              <StickyNote note={note} rotation={rotationFor(note.id)} />
-            </div>
-          ))}
-        </div>
-        {notes.length === 0 && (
-          <p className="text-center text-[14px] text-muted sm:text-[15px]">No notes from visitors yet. Be the first to leave one.</p>
-        )}
+          <BoardIndex board={board} boards={boards} />
+        </PaintWall>
+        {empty && <p className="text-center text-[14px] text-muted sm:text-[15px]">{empty}</p>}
       </section>
 
       {/* Outside the animated section, so its fixed position is relative to the viewport */}
