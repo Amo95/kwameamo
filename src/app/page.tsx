@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { fetchMediumPosts } from "@/lib/medium";
 import WorkList from "@/components/WorkList";
-import { getVisitorRegion, getBadgeText } from "@/lib/geo";
 import { fetchContributions } from "@/lib/github";
 import { showsStreakIntro, streakStats } from "@/lib/streak";
 import { displayName, isRecent, timeAgo } from "@/lib/activity";
@@ -34,8 +33,7 @@ const H2 = "font-mono text-[11.5px] font-medium uppercase tracking-[0.08em] text
 const QUIET_LINK = "text-muted transition-colors hover:text-foreground";
 
 export default async function Home() {
-  const [region, github, posts, note] = await Promise.all([getVisitorRegion(), loadGitHub(), fetchMediumPosts(), newestNote()]);
-  const badgeText = getBadgeText(region);
+  const [github, posts, note] = await Promise.all([loadGitHub(), fetchMediumPosts(), newestNote()]);
   return (
     <>
       {github && showsStreakIntro(github.stats) && (
@@ -43,7 +41,7 @@ export default async function Home() {
       )}
       <section className="flex flex-col gap-10 animate-fade-in-up sm:gap-12">
         {/* Who I am */}
-        <HomeHero badgeText={badgeText} github={github} note={note} />
+        <HomeHero github={github} note={note} />
 
         {/* What I do now, in words: companies open their site, projects open their details. */}
         <div id="now">

@@ -8,7 +8,7 @@ const QUIET_LINK = "text-muted transition-colors hover:text-foreground";
 const GUIDE = "pointer-events-none absolute left-1/2 h-px w-[100vw] -translate-x-1/2 bg-border";
 
 /** The top of the home page: a poster with the name huge, handwriting, a sticky note and a collage. */
-export default function HomeHero({ badgeText, github, note }: { badgeText: string; github: HeroGitHub | null; note: NewestNote | null }) {
+export default function HomeHero({ github, note }: { github: HeroGitHub | null; note: NewestNote | null }) {
   return (
     <header className="relative">
       <Link
@@ -33,20 +33,10 @@ export default function HomeHero({ badgeText, github, note }: { badgeText: strin
       <p aria-hidden="true" className={`${hand.className} pr-4 pt-1.5 text-right text-[20px] font-semibold text-[var(--ink-pink)] sm:pr-10 sm:text-[24px]`}>
         backend engineer, Accra
       </p>
-      <p className="mx-auto mt-2 max-w-xl text-center text-[15px] leading-relaxed text-muted">
-        Building scalable systems in fintech and investment banking.
-      </p>
-      {/* On phones the location sits on its own line and the three links share the next, so none is left alone. */}
-      <div className="mt-4 flex flex-col items-center gap-2.5 text-[13.5px] sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-4 sm:gap-y-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-panel px-3 py-1 text-muted">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-500" />
-          Accra, Ghana · {badgeText}
-        </span>
-        <span className="flex gap-x-[18px] sm:gap-x-4">
-          <Link href="mailto:kwame.amo.james@gmail.com" className={QUIET_LINK}>Email</Link>
-          <Link href="https://github.com/amo95" target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>GitHub</Link>
-          <Link href="https://linkedin.com/in/james-amo" target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>LinkedIn</Link>
-        </span>
+      <div className="mt-3 flex justify-center gap-x-[18px] text-[13.5px] sm:gap-x-4">
+        <Link href="mailto:kwame.amo.james@gmail.com" className={QUIET_LINK}>Email</Link>
+        <Link href="https://github.com/amo95" target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>GitHub</Link>
+        <Link href="https://linkedin.com/in/james-amo" target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>LinkedIn</Link>
       </div>
 
       <HeroCollage github={github} note={note} />
